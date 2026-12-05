@@ -1,1 +1,107 @@
-# RED-TS-Updater-GO
+# RED-TS Updater GO
+
+![Go](https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)
+![Version](https://img.shields.io/badge/versión-2.0.0%20preliminar-orange)
+![Portable](https://img.shields.io/badge/distribución-portable-2ea44f)
+
+Aplicación de escritorio para actualizar y consolidar los horarios de operación de RED-TS a partir de un Excel base vigente y los Anexos N.º 1 distribuidos en un archivo ZIP.
+
+Reimplementada en Go con interfaz gráfica nativa Win32 y Excelize, con el objetivo de ofrecer un ejecutable compacto, autónomo y sin instalación.
+
+## Descarga
+
+[**Descargar desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions/runs/47537941017)
+
+En la sección **Artifacts**, descarga `RED-TS-Updater-GO-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
+
+> Versión preliminar: la compilación y las pruebas unitarias finalizaron correctamente. La validación integral con anexos reales y la interfaz en Windows siguen pendientes.
+
+## Características
+
+- Ejecutable único para Windows x64, sin consola ni instalador.
+- No requiere Go, Python, .NET ni Microsoft Excel en el equipo de destino.
+- Lectura de anexos XLSX/XLSM directamente desde ZIP.
+- Detección dinámica de encabezados y unidades de servicio.
+- Uso del Código Usuario Servicio (columna C del anexo).
+- Conservación de unidades ausentes del ZIP y estilos de la fila modelo del Excel base.
+- Normalización de horas a HH:mm o HH:mm:ss y comparación semántica.
+- Detección de claves duplicadas y registros incompletos.
+- Registro de procesamiento y generación de hojas de control y cambios.
+
+## Uso
+
+1. Ejecutar `RED-TS-Updater.exe`.
+2. Seleccionar el Excel base vigente (.xlsx).
+3. Seleccionar el ZIP con los Anexos N.º 1.
+4. Indicar el archivo Excel de salida.
+5. Pulsar **PROCESAR ACTUALIZACIÓN**.
+6. Revisar el registro y abrir el Excel generado.
+
+El archivo de salida debe ser distinto del Excel base. Se recomienda utilizar un nombre nuevo durante las pruebas.
+
+## Resultado
+
+El libro actualizado contiene las siete columnas operacionales:
+
+| Columna | Contenido |
+| --- | --- |
+| A | Unidad |
+| B | Código Usuario Servicio |
+| C | Sentido |
+| D | Tipo Día |
+| E | Tramo Horario |
+| F | Hora Inicio |
+| G | Hora Término |
+
+Se generan también las hojas **Control actualización** y **Cambios**, con estadísticas, fuentes y diferencias clasificadas como horario modificado, cambio de unidad, cambio de unidad y horario, registro nuevo o retirado.
+
+Las horas se guardan como texto para evitar problemas de visualización de Excel. Por ejemplo, 05:30 y 05:30:00 se consideran equivalentes al comparar horarios.
+
+## Compilación desde el código fuente
+
+Requisitos de desarrollo: Go 1.23.2 o compatible y acceso a las dependencias de Excelize 2.9.1.
+
+En PowerShell:
+
+```powershell
+git clone https://github.com/xDraker/RED-TS-Updater-GO.git
+cd RED-TS-Updater-GO
+go mod tidy
+go mod verify
+go test ./...
+$env:CGO_ENABLED = "0"
+$env:GOOS = "windows"
+$env:GOARCH = "amd64"
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o RED-TS-Updater.exe .
+Get-FileHash RED-TS-Updater.exe -Algorithm SHA256
+```
+
+## Estructura del proyecto
+
+```text
+RED-TS-Updater-GO/
+├── main_windows.go   # Interfaz gráfica Win32
+├── engine.go         # Lectura, consolidación y comparación
+├── output.go         # Generación del Excel actualizado
+├── engine_test.go    # Pruebas unitarias
+├── go.mod            # Dependencias
+└── README.md         # Documentación
+```
+
+## Integración continua
+
+El [Pull Request #1](https://github.com/xDraker/RED-TS-Updater-GO/pull/1) incorpora el workflow de GitHub Actions para verificar dependencias, ejecutar pruebas y compilar el EXE Windows x64. La primera compilación corregida fue exitosa.
+
+## Estado y limitaciones
+
+- Pendiente validar resultados con anexos operacionales reales, incluidos traslados entre unidades.
+- Pendiente verificar el reemplazo de archivos de salida existentes.
+- La interfaz preliminar no incluye arrastrar y soltar ni apertura automática de la carpeta de destino.
+- No se ha declarado una versión estable ni publicado un release oficial.
+
+## Proyecto original
+
+Migración del [RED-TS Updater en C#/.NET](https://github.com/xDraker/RED-TS-Updater) a Go. El repositorio original se conserva como respaldo.
+
+Herramienta de apoyo operacional independiente; no constituye una aplicación oficial de RED Movilidad.
