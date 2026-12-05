@@ -1,0 +1,63 @@
+name: Build RED-TS Updater GO
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout SHA-256 repository
+        shell: pwsh
+        env:
+          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git init --object-format=sha256 .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git fetch --no-tags --depth=1 origin "$env:SOURCE_COMMIT"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Verify module metadata
+        run: go mod verify
+
+      - name: Test core on Windows
+        run: go test ./...
+
+      - name: Build portable Windows EXE
+        shell: pwsh
+        run: |
+          $env:CGO_ENABLED="0"
+          $env:GOOS="windows"
+          $env:GOARCH="amd64"
+          go build -trimpath -ldflags "-s -w -H=windowsgui" -o "RED-TS-Updater.exe" .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item RED-TS-Updater.exe | Select-Object Name,Length
+          Get-FileHash RED-TS-Updater.exe -Algorithm SHA256
+
+      - name: Upload Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: RED-TS-Updater-GO-win-x64
+          path: RED-TS-Updater.exe
+          if-no-files-found: error
+          retention-days: 30
