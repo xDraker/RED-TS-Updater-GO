@@ -26,7 +26,7 @@ jobs:
           cache: false
 
       - name: Download dependencies
-        run: go mod download
+        run: go mod tidy
 
       - name: Verify module metadata
         run: go mod verify
@@ -39,7 +39,7 @@ jobs:
         run: |
           go install github.com/tc-hib/go-winres@v0.3.3
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go-winres simply --manifest gui --product-name "RED-TS Updater GO" --file-description "Actualizador de horarios e itinerarios RED-TS" --file-version 2.1.3.0 --product-version 2.1.3.0
+          go-winres simply --product-name "RED-TS Updater GO" --file-description "Actualizador de horarios e itinerarios RED-TS" --file-version 2.1.3.0 --product-version 2.1.3.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build portable Windows EXE
