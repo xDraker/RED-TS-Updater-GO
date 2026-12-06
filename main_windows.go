@@ -28,8 +28,8 @@ var busy bool
 var outputMode=1
 var outputButtons [3]uintptr
 func updateOutput(){
- for i,v:=range outputButtons{show:=uintptr(0);if mode==2{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if i==outputMode{state=1};send.Call(v,0xF1,state,0)}
- if mode==2{if outputMode==1{set(labels[2],"3. Carpeta de salida")}else{set(labels[2],"3. Excel de salida")}}
+ for i,v:=range outputButtons{show:=uintptr(0);if mode!=0{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if i==outputMode{state=1};send.Call(v,0xF1,state,0)}
+ if mode!=0{if outputMode==1{set(labels[2],"3. Carpeta de salida")}else{set(labels[2],"3. Excel de salida")}}
 }
 func pickFolder()string{var b [32768]uint16;type browse struct{owner,root,display,title uintptr;flags uint32;callback,param uintptr;image int32};x:=browse{owner:window,display:uintptr(unsafe.Pointer(&b[0])),title:ptr("Seleccione carpeta de salida"),flags:0x41};shell:=syscall.NewLazyDLL("shell32.dll");p,_,_:=shell.NewProc("SHBrowseForFolderW").Call(uintptr(unsafe.Pointer(&x)));if p==0{return ""};defer syscall.NewLazyDLL("ole32.dll").NewProc("CoTaskMemFree").Call(p);v,_,_:=shell.NewProc("SHGetPathFromIDListW").Call(p,uintptr(unsafe.Pointer(&b[0])));if v==0{return ""};return syscall.UTF16ToString(b[:])}
 
@@ -81,7 +81,7 @@ type ofn struct {
 }
 
 func pick(i int) string {
- if i==2&&mode==2&&outputMode==1{return pickFolder()}
+ if i==2&&mode!=0&&outputMode==1{return pickFolder()}
 	b := make([]uint16, 32768)
 	copy(b, syscall.StringToUTF16(text(fields[i])))
 	filter := "Excel (*.xlsx)\x00*.xlsx\x00\x00"
@@ -121,14 +121,14 @@ func wnd(h, m, w, l uintptr) uintptr {
 		if busy {
 			return 0
 		}
-		if id>=301&&id<=303&&mode==2{outputMode=id-301;set(fields[2],"");updateOutput();return 0}
+		if id>=301&&id<=303&&mode!=0{outputMode=id-301;set(fields[2],"");updateOutput();return 0}
         if id>=201 && id<=203 {switchMode(id-201);return 0}
 		if id >= 101 && id <= 103 {
 			i := id - 101
 			if p := pick(i); p != "" {
 				set(fields[i], p)
 				if i == 0 && text(fields[2]) == "" {
-					if mode==2&&outputMode==1{set(fields[2],filepath.Join(filepath.Dir(p),"Anexos 8 por unidad"))}else{set(fields[2], filepath.Join(filepath.Dir(p), []string{"Horarios RED-TS actualizado ","Anexos 8 consolidado ","Anexo 8 convertido "}[mode]+time.Now().Format("2006-01-02")+".xlsx"))}
+					if mode!=0&&outputMode==1{set(fields[2],filepath.Join(filepath.Dir(p),"Anexos 8 por unidad"))}else{set(fields[2], filepath.Join(filepath.Dir(p), []string{"Horarios RED-TS actualizado ","Anexos 8 consolidado ","Anexo 8 convertido "}[mode]+time.Now().Format("2006-01-02")+".xlsx"))}
 				}
 			}
 			return 0
@@ -140,7 +140,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 				return 0
 			}
 			overwrite:=false
-            if mode==2 {overwrite=msg("¿Autoriza reemplazar archivos de salida existentes? Si responde No, se detendrá si existe alguno.",0x24)==6} else if _, e := os.Stat(c); e == nil && msg("¿Reemplazar el archivo de salida?", 0x24) != 6 {
+            if mode!=0 {overwrite=msg("¿Autoriza reemplazar archivos de salida existentes? Si responde No, se detendrá si existe alguno.",0x24)==6} else if _, e := os.Stat(c); e == nil && msg("¿Reemplazar el archivo de salida?", 0x24) != 6 {
 				return 0
 			}
 			busy = true
@@ -149,7 +149,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 			set(logBox, "")
 			go func() {
-				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else {e=processDepartureOutput(a,c,mode==2,outputMode,overwrite||mode!=2,logger,b)}
+				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else {e=processDepartureOutput(a,c,mode==2,outputMode,overwrite,logger,b)}
 				s := "Actualización completada: " + c
 				if e != nil {
 					s = "ERROR: " + e.Error()
@@ -220,7 +220,7 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.5"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.6"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}
