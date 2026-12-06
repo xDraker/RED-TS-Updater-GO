@@ -31,8 +31,8 @@ var tabs [3]uintptr
 var saved [3][3]string
 func switchMode(n int) {
  for i:=range fields {saved[mode][i]=text(fields[i])};mode=n
- names:= [3][3]string{{"1. Excel base vigente","2. ZIP con Anexos N°1","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","","2. Excel consolidado"},{"1. Anexo 4 Excel o ZIP","","2. Anexo 8 de salida"}}
- for i:=range fields {set(labels[i],names[n][i]);set(fields[i],saved[n][i]);show:=uintptr(5);if n!=0&&i==1{show=0};for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
+ names:= [3][3]string{{"1. Excel base vigente","2. ZIP con Anexos N°1","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","","2. Excel consolidado"},{"1. Anexo 4 Excel o ZIP","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"}}
+ for i:=range fields {set(labels[i],names[n][i]);set(fields[i],saved[n][i]);show:=uintptr(5);if n==1&&i==1{show=0};for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
  for i,v:=range tabs {state:=uintptr(0);if i==n{state=1};send.Call(v,0xF1,state,0)}
  set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8"}[n]);set(logBox,"")
 }
@@ -76,8 +76,8 @@ func pick(i int) string {
 	b := make([]uint16, 32768)
 	copy(b, syscall.StringToUTF16(text(fields[i])))
 	filter := "Excel (*.xlsx)\x00*.xlsx\x00\x00"
-	if mode != 0 && i == 0 { filter = "Excel o ZIP (*.xlsx;*.xlsm;*.zip)\\x00*.xlsx;*.xlsm;*.zip\\x00\\x00" }
-	if i == 1 {
+	if mode != 0 && (i == 0 || i == 1) { filter = "Excel o ZIP (*.xlsx;*.xlsm;*.zip)\\x00*.xlsx;*.xlsm;*.zip\\x00\\x00" }
+	if i == 1 && mode == 0 {
 		filter = "ZIP (*.zip)\x00*.zip\x00\x00"
 	}
 	ff := []uint16{}
@@ -138,7 +138,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 			set(logBox, "")
 			go func() {
-				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else {e=processDepartures(a,c,mode==2,logger)}
+				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else {e=processDepartures(a,c,mode==2,logger,b)}
 				s := "Actualización completada: " + c
 				if e != nil {
 					s = "ERROR: " + e.Error()
@@ -209,7 +209,7 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.1"), 0x00CA0000, 100, 100, 850, 650, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.2"), 0x00CA0000, 100, 100, 850, 650, 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}
