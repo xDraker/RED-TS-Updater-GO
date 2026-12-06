@@ -25,6 +25,17 @@ var fields [3]uintptr
 var buttons [4]uintptr
 var logBox, window uintptr
 var busy bool
+var mode int
+var labels [3]uintptr
+var tabs [3]uintptr
+var saved [3][3]string
+func switchMode(n int) {
+ for i:=range fields {saved[mode][i]=text(fields[i])};mode=n
+ names:= [3][3]string{{"1. Excel base vigente","2. ZIP con Anexos N°1","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","","2. Excel consolidado"},{"1. Anexo 4 Excel o ZIP","","2. Anexo 8 de salida"}}
+ for i:=range fields {set(labels[i],names[n][i]);set(fields[i],saved[n][i]);show:=uintptr(5);if n!=0&&i==1{show=0};for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
+ for i,v:=range tabs {state:=uintptr(0);if i==n{state=1};send.Call(v,0xF1,state,0)}
+ set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8"}[n]);set(logBox,"")
+}
 var results = make(chan string, 1)
 var logs = make(chan string, 1024)
 
@@ -65,6 +76,7 @@ func pick(i int) string {
 	b := make([]uint16, 32768)
 	copy(b, syscall.StringToUTF16(text(fields[i])))
 	filter := "Excel (*.xlsx)\x00*.xlsx\x00\x00"
+	if mode != 0 && i == 0 { filter = "Excel o ZIP (*.xlsx;*.xlsm;*.zip)\\x00*.xlsx;*.xlsm;*.zip\\x00\\x00" }
 	if i == 1 {
 		filter = "ZIP (*.zip)\x00*.zip\x00\x00"
 	}
@@ -100,20 +112,21 @@ func wnd(h, m, w, l uintptr) uintptr {
 		if busy {
 			return 0
 		}
+		if id>=201 && id<=203 {switchMode(id-201);return 0}
 		if id >= 101 && id <= 103 {
 			i := id - 101
 			if p := pick(i); p != "" {
 				set(fields[i], p)
 				if i == 0 && text(fields[2]) == "" {
-					set(fields[2], filepath.Join(filepath.Dir(p), "Horarios RED-TS actualizado "+time.Now().Format("2006-01-02")+".xlsx"))
+					set(fields[2], filepath.Join(filepath.Dir(p), []string{"Horarios RED-TS actualizado ","Anexos 8 consolidado ","Anexo 8 convertido "}[mode]+time.Now().Format("2006-01-02")+".xlsx"))
 				}
 			}
 			return 0
 		}
 		if id == 104 {
 			a, b, c := text(fields[0]), text(fields[1]), text(fields[2])
-			if a == "" || b == "" || c == "" {
-				msg("Seleccione los tres archivos.", 0x30)
+			if a == "" || (mode==0 && b == "") || c == "" {
+				msg("Seleccione los archivos requeridos.", 0x30)
 				return 0
 			}
 			if _, e := os.Stat(c); e == nil && msg("¿Reemplazar el archivo de salida?", 0x24) != 6 {
@@ -125,7 +138,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 			set(logBox, "")
 			go func() {
-				e := process(a, b, c, func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) })
+				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else {e=processDepartures(a,c,mode==2,logger)}
 				s := "Actualización completada: " + c
 				if e != nil {
 					s = "ERROR: " + e.Error()
@@ -196,20 +209,21 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.0.0"), 0x00CA0000, 100, 100, 850, 650, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.0"), 0x00CA0000, 100, 100, 850, 650, 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}
-	control("STATIC", "RED-TS UPDATER — Actualización de horarios de operación", 0, 20, 20, 790, 30, 0)
+	for i,n:=range []string{"Anexo 1","Anexo 8","Anexo 4 → 8"} {tabs[i]=control("BUTTON",n,0x1003,20+i*265,15,260,32,201+i)}
 	for i, label := range []string{"1. Excel base vigente", "2. ZIP con Anexos N°1", "3. Archivo Excel de salida"} {
 		y := 65 + i*75
-		control("STATIC", label, 0, 20, y, 790, 20, 0)
+		labels[i]=control("STATIC", label, 0, 20, y, 790, 20, 0)
 		fields[i] = control("EDIT", "", 0x800000|0x80, 20, y+24, 650, 28, 0)
 		buttons[i] = control("BUTTON", "Examinar...", 0, 680, y+24, 130, 28, 101+i)
 	}
 	buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 295, 790, 45, 104)
 	control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 355, 790, 22, 0)
 	logBox = control("EDIT", "", 0x800000|0x200000|0x804|0x40, 20, 380, 790, 210, 0)
+	switchMode(0)
 	user.NewProc("ShowWindow").Call(window, 5)
 	var m winmsg
 	for {
