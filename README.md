@@ -2,7 +2,7 @@
 
 ![Go](https://img.shields.io/badge/Go-1.23.2-00ADD8?logo=go&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/versión-2.1.8%20preview-orange)
+![Version](https://img.shields.io/badge/versión-2.1.9%20preview-orange)
 ![Portable](https://img.shields.io/badge/distribución-portable-2ea44f)
 
 Aplicación de escritorio para actualizar y consolidar los horarios de operación de RED-TS a partir de un Excel base vigente y los Anexos N.º 1 distribuidos en un archivo ZIP.
@@ -13,11 +13,11 @@ Reimplementada en Go con interfaz gráfica nativa Win32 y Excelize, con el objet
 
 [**Descargar desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions)
 
-En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.1.8-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
+En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.1.9-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
 
-> Versión 2.1.8 (preview): compilación y validación de esta versión pendientes de confirmación.
+> Versión 2.1.9 (preview): compilación y validación de esta versión pendientes de confirmación.
 
-## Módulos disponibles (v2.1.8)
+## Módulos disponibles (v2.1.9)
 
 - Anexo 1: actualización de horarios.
 - Anexo 8: consolidación de itinerarios originales y convertidos.
@@ -26,6 +26,7 @@ En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.1.8-win-x64`, desco
 
 ## Características
 
+- Apertura automática de la carpeta de salida al completar el proceso.
 - Ejecutable único para Windows x64, sin consola ni instalador.
 - No requiere Go, Python, .NET ni Microsoft Excel en el equipo de destino.
 - Lectura de anexos XLSX/XLSM directamente desde ZIP.
@@ -104,7 +105,7 @@ El [Pull Request #1](https://github.com/xDraker/RED-TS-Updater-GO/pull/1) incorp
 
 - Pendiente validar resultados con anexos operacionales reales, incluidos traslados entre unidades.
 - Pendiente verificar el reemplazo de archivos de salida existentes.
-- La interfaz preliminar no incluye arrastrar y soltar ni apertura automática de la carpeta de destino.
+- La interfaz preliminar no incluye arrastrar y soltar.
 - No se ha declarado una versión estable ni publicado un release oficial.
 
 ## Proyecto original
