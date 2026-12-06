@@ -1,0 +1,84 @@
+package main
+
+import (
+ "archive/zip"
+ "fmt"
+ "math"
+ "os"
+ "path/filepath"
+ "sort"
+ "strconv"
+ "strings"
+ "time"
+ "github.com/xuri/excelize/v2"
+)
+
+type Departure [9]string
+type AnnexMeta struct { Unit, Year, From, To string; Capacities [][]string }
+func val(r []string,i int) string { if i>=len(r) {return ""}; return strings.TrimSpace(r[i]) }
+func departureTime(s string)(string,error){
+ if n,e:=strconv.ParseFloat(s,64); e==nil && n>=0 && n<1 {return clock(int(math.Round(n*86400))%86400,true),nil}
+ for _,layout:=range []string{"15:04:05","15:04","3:04:05 PM","3:04 PM"} {if t,e:=time.Parse(layout,strings.ToUpper(s));e==nil{return t.Format("15:04:05"),nil}}
+ return "",fmt.Errorf("hora inválida: %q",s)
+}
+func dayIndex(s string) int {switch strings.ToLower(strings.TrimSpace(s)){case "laboral":return 0;case "sábado","sabado":return 1;case "domingo","domingo y festivos":return 2};return -1}
+func slot(d Departure) int {i:=dayIndex(d[4])*4;if d[5]<"05:30:00"{i+=2};if d[3]=="Retorno"{i++};return i}
+func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,error){
+ var meta AnnexMeta
+ for _,s:=range f.GetSheetList(){
+  rr,e:=f.GetRows(s,excelize.Options{RawCellValue:true});if e!=nil{return nil,meta,0,e}
+  for h,r:=range rr {if h>24{break}
+   if convert {if !strings.EqualFold(val(r,9),"HORA_INICIO")||!strings.EqualFold(val(r,6),"SENTIDO"){continue}} else {if !strings.EqualFold(val(r,5),"Hora Salida")||!strings.EqualFold(val(r,3),"Sentido"){continue}}
+   meta.Unit,_=f.GetCellValue(s,"D2");meta.Year,_=f.GetCellValue(s,"D3");meta.From,_=f.GetCellValue(s,"D4");meta.To,_=f.GetCellValue(s,"D5")
+   if convert {if caps,e:=f.GetRows("Diccionario");e==nil {for _,c:=range caps {if len(c)>=3 {if _,e:=strconv.Atoi(val(c,2));e==nil && val(c,1)!="" {meta.Capacities=append(meta.Capacities,[]string{val(c,1),val(c,2)})}}}}}
+   var out []Departure;excluded:=0
+   for j,r:=range rr[h+1:] {if val(r,0)==""{continue};var d Departure
+    if convert {if strings.EqualFold(val(r,6),"FS"){excluded++;continue};d=Departure{val(r,0),val(r,4),val(r,5),val(r,6),val(r,7),val(r,9),"","",val(r,17)}} else {for k:=range d{d[k]=val(r,k)}}
+    switch strings.ToLower(d[3]){case "ida":d[3]="Ida";case "ret","retorno":d[3]="Retorno";default:return nil,meta,excluded,fmt.Errorf("%s fila %d: sentido inválido %q",s,h+j+2,d[3])}
+    day:=dayIndex(d[4]);if day<0{return nil,meta,excluded,fmt.Errorf("tipo día inválido: %s",d[4])};d[4]=[]string{"Laboral","Sábado","Domingo"}[day]
+    d[5],e=departureTime(d[5]);if e!=nil{return nil,meta,excluded,e};if d[6]!=""{d[6],e=departureTime(d[6]);if e!=nil{return nil,meta,excluded,e}}
+    if d[1]==""||d[2]==""||d[8]==""{return nil,meta,excluded,fmt.Errorf("%s fila %d incompleta",s,h+j+2)}
+    out=append(out,d)
+   }
+   if len(out)==0{return nil,meta,excluded,fmt.Errorf("sin salidas")}
+   return out,meta,excluded,nil
+  }
+ }
+ return nil,meta,0,fmt.Errorf("encabezado de Anexo no encontrado; se requiere hoja tabular")
+}
+func processDepartures(input,dest string,convert bool,log func(string))error{
+ a,_:=filepath.Abs(input);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al origen")}
+ var all []Departure;var meta AnnexMeta
+ read:=func(f *excelize.File,name string)error{defer f.Close();r,m,x,e:=readDepartures(f,convert);if e!=nil{return fmt.Errorf("%s: %w",name,e)};if convert&&len(all)>0&&(meta.Unit!=m.Unit||meta.Year!=m.Year||meta.From!=m.From||meta.To!=m.To){return fmt.Errorf("conversión: seleccione anexos de una misma unidad y vigencia")};meta=m;all=append(all,r...);log(fmt.Sprintf("%s: %d salidas, %d FS excluidos",name,len(r),x));return nil}
+ if strings.EqualFold(filepath.Ext(input),".zip"){z,e:=zip.OpenReader(input);if e!=nil{return e};defer z.Close();for _,entry:=range z.File{ext:=strings.ToLower(filepath.Ext(entry.Name));if ext!=".xlsx"&&ext!=".xlsm"{continue};if strings.HasPrefix(filepath.Base(entry.Name),"~$"){continue};rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return e};if e=read(f,entry.Name);e!=nil{return e}}}else{f,e:=excelize.OpenFile(input);if e!=nil{return e};if e=read(f,input);e!=nil{return e}}
+ if len(all)==0{return fmt.Errorf("sin anexos válidos")}
+ sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})
+ f:=excelize.NewFile();defer f.Close()
+ if e:=writeDepartures(f,all,meta,convert);e!=nil{return e}
+ if e:=os.MkdirAll(filepath.Dir(dest),0755);e!=nil{return e};tmp,e:=os.CreateTemp(filepath.Dir(dest),"redts-*.xlsx");if e!=nil{return e};name:=tmp.Name();tmp.Close();defer os.Remove(name);if e=f.SaveAs(name);e!=nil{return e};if e=os.Rename(name,dest);e!=nil{return e};log(fmt.Sprintf("Total: %d salidas",len(all)));return nil
+}
+func writeDepartures(f *excelize.File,all []Departure,m AnnexMeta,convert bool)error{
+ var err error
+ ck:=func(e error){if err==nil&&e!=nil{err=e}}
+ put:=func(s string,c,r int,v interface{}){a,_:=excelize.CoordinatesToCellName(c,r);ck(f.SetCellValue(s,a,v))}
+ style:=func(bg string,bold bool,num int)int{id,e:=f.NewStyle(&excelize.Style{Font:&excelize.Font{Family:"Arial",Size:10,Bold:bold},Fill:excelize.Fill{Type:"pattern",Pattern:1,Color:[]string{bg}},Alignment:&excelize.Alignment{Horizontal:"center",Vertical:"center"},Border:[]excelize.Border{{Type:"left",Color:"000000",Style:1},{Type:"right",Color:"000000",Style:1},{Type:"top",Color:"000000",Style:1},{Type:"bottom",Color:"000000",Style:1}},NumFmt:num});ck(e);return id}
+ head:=style("D9E1F2",true,0);body:=style("FFFFFF",false,0);night:=style("E7E6E6",false,0);fmtTime:="hh:mm:ss";ts,e:=f.NewStyle(&excelize.Style{CustomNumFmt:&fmtTime,Alignment:&excelize.Alignment{Horizontal:"center"},Border:[]excelize.Border{{Type:"left",Color:"000000",Style:1},{Type:"right",Color:"000000",Style:1},{Type:"top",Color:"000000",Style:1},{Type:"bottom",Color:"000000",Style:1}}});ck(e)
+ ck(f.SetSheetName("Sheet1","Salidas"));s:="Salidas";put(s,1,1,"ANEXO-PO N° 8: ITINERARIOS");if convert{for i,v:=range []string{m.Unit,m.Year,m.From,m.To}{put(s,1,i+2,[]string{"UNIDAD DE SERVICIO","AÑO","FECHA INICIO","FECHA TÉRMINO"}[i]);put(s,4,i+2,v)}}
+ for i,v:=range []string{"Unidad","Codigo TS","Codigo Usuario","Sentido","Tipo Dia","Hora Salida","MH","Periodo","Tipo Bus"}{put(s,i+1,7,v)}
+ ck(f.SetCellStyle(s,"A7","I7",head));ck(f.SetColWidth(s,"A","I",19));ck(f.SetPanes(s,&excelize.Panes{Freeze:true,YSplit:7,TopLeftCell:"A8",ActivePane:"bottomLeft"}))
+ for i,d:=range all{for j,v:=range d{put(s,j+1,i+8,v)}};ck(f.AutoFilter(s,fmt.Sprintf("A7:I%d",len(all)+7),nil))
+ if !convert{return err}
+ _,e=f.NewSheet("Capacidades");ck(e);put("Capacidades",3,1,"Tipo Bus");put("Capacidades",4,1,"Capacidad");for i,c:=range m.Capacities{put("Capacidades",3,i+2,c[0]);put("Capacidades",4,i+2,c[1])}
+ groups:=map[string][]Departure{};var keys []string
+ for _,d:=range all{if _,ok:=groups[d[1]];!ok{keys=append(keys,d[1])};groups[d[1]]=append(groups[d[1]],d)}
+ for _,s:=range keys{rows:=groups[s];_,e=f.NewSheet(s);if e!=nil{return e};for i,v:=range []string{rows[0][0],s,rows[0][2],m.Year,m.From+" al "+m.To}{put(s,1,i+1,[]string{"UNIDAD DE NEGOCIO","CÓDIGO TS","CÓDIGO USUARIO","AÑO","VIGENCIA"}[i]);put(s,4,i+1,v)}
+ put(s,1,6,"Hora de Salida");put(s,1,7,"Dia Tipo");put(s,1,8,"Servicio");put(s,1,9,"No Salida")
+ var blocks [12][]Departure;max:=0
+ for _,d:=range rows{b:=slot(d);blocks[b]=append(blocks[b],d);if len(blocks[b])>max{max=len(blocks[b])}}
+ for b:=0;b<6;b++{c:=2+b*4;put(s,c,7,[]string{"Laboral","Sábado","Domingo y Festivos"}[b/2]);put(s,c,8,[]string{"Diurno","Nocturno"}[b%2]);for r:=7;r<=8;r++{a,_:=excelize.CoordinatesToCellName(c,r);z,_:=excelize.CoordinatesToCellName(c+3,r);ck(f.MergeCell(s,a,z))};for j,v:=range []string{"IDA","TB","RET","TB"}{put(s,c+j,9,v)}}
+ ck(f.SetCellStyle(s,"A7","Y9",head));ck(f.SetColWidth(s,"A","A",23));ck(f.SetColWidth(s,"B","Y",13))
+ for i:=0;i<max;i++{put(s,1,i+10,i+1);for b:=0;b<12;b++{c:=2+b*2;a,_:=excelize.CoordinatesToCellName(c,i+10);z,_:=excelize.CoordinatesToCellName(c+1,i+10);st:=body;if b%4>=2{st=night};ck(f.SetCellStyle(s,a,z,st));if i<len(blocks[b]){d:=blocks[b][i];t,_:=time.Parse("15:04:05",d[5]);put(s,c,i+10,float64(t.Hour()*3600+t.Minute()*60+t.Second())/86400);ck(f.SetCellStyle(s,a,a,ts));put(s,c+1,i+10,d[8])}}}
+ ck(f.SetPanes(s,&excelize.Panes{Freeze:true,YSplit:9,TopLeftCell:"A10",ActivePane:"bottomLeft"}))
+ }
+ return err
+}
