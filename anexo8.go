@@ -71,7 +71,23 @@ func processDepartures(input,dest string,convert bool,log func(string),reference
 func processDepartureOutput(input,dest string,convert bool,output int,overwrite bool,log func(string),reference ...string)error{
  a,_:=filepath.Abs(input);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al origen")}
  var all []Departure;var meta AnnexMeta; metas:=map[string]AnnexMeta{}
- read:=func(f *excelize.File,name string)error{defer f.Close();r,m,x,e:=readDepartures(f,convert);if e!=nil{return fmt.Errorf("%s: %w",name,e)};if !convert {if m.Unit==""{m.Unit=r[0][0]};for _,d:=range r{if d[0]!=m.Unit{return fmt.Errorf("Anexo 8 multiunidad: use archivos independientes como entrada: %s",name)}}};if true {if m.Unit==""{m.Unit=r[0][0]};for _,d:=range r{if d[0]!=m.Unit{return fmt.Errorf("unidad inconsistente: %s",name)}};if _,ok:=metas[m.Unit];ok{return fmt.Errorf("unidad repetida en ZIP: %s",m.Unit)};metas[m.Unit]=m};meta=m;all=append(all,r...);log(fmt.Sprintf("%s: %d salidas, %d FS excluidos",name,len(r),x));return nil}
+ read:=func(f *excelize.File,name string)error{
+ defer f.Close();r,m,x,e:=readDepartures(f,convert);if e!=nil{return fmt.Errorf("%s: %w",name,e)}
+ grouped:=map[string][]Departure{};for _,d:=range r{grouped[d[0]]=append(grouped[d[0]],d)}
+ for u,rows:=range grouped{
+  if _,ok:=metas[u];ok{return fmt.Errorf("unidad repetida U%s en %s; evite mezclar anexos de la misma unidad",u,name)}
+  um:=m;um.Unit=u
+  if convert{if len(grouped)!=1||(m.Unit!=""&&m.Unit!=u){return fmt.Errorf("unidad inconsistente: %s",name)}}else if len(grouped)>1{
+   um=AnnexMeta{Unit:u};caps,e:=f.GetRows("U"+u+"_Capacidades");if e!=nil{return fmt.Errorf("U%s: faltan capacidades en %s",u,name)}
+   for _,v:=range caps{n,e:=strconv.Atoi(val(v,3));if e==nil&&n>0&&val(v,2)!=""{um.Capacities=append(um.Capacities,[]string{val(v,2),val(v,3)})}}
+   for _,s:=range f.GetSheetList(){if !strings.HasPrefix(s,"U"+u+"_")||s=="U"+u+"_Capacidades"{continue};um.Year,_=f.GetCellValue(s,"D4");vig,_:=f.GetCellValue(s,"D5");p:=strings.SplitN(vig," al ",2);if len(p)==2{um.From=p[0];um.To=p[1]};break}
+  }
+  if len(um.Capacities)==0{return fmt.Errorf("U%s: capacidades no encontradas en %s",u,name)}
+  metas[u]=um;meta=um;log(fmt.Sprintf("U%s: %d salidas",u,len(rows)))
+ }
+ all=append(all,r...);log(fmt.Sprintf("%s: %d salidas, %d FS excluidos",name,len(r),x));return nil
+}
+
  if strings.EqualFold(filepath.Ext(input),".zip"){z,e:=zip.OpenReader(input);if e!=nil{return e};defer z.Close();for _,entry:=range z.File{ext:=strings.ToLower(filepath.Ext(entry.Name));if ext!=".xlsx"&&ext!=".xlsm"{continue};if strings.HasPrefix(filepath.Base(entry.Name),"~$"){continue};rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return e};if e=read(f,entry.Name);e!=nil{return e}}}else{f,e:=excelize.OpenFile(input);if e!=nil{return e};if e=read(f,input);e!=nil{return e}}
  if len(all)==0{return fmt.Errorf("sin anexos válidos")}
  if convert {if e:=resolveUsers(all,reference,log);e!=nil{return e}}
