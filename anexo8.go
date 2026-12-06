@@ -65,6 +65,9 @@ func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,err
  return nil,meta,0,fmt.Errorf("encabezado de Anexo no encontrado; se requiere hoja tabular")
 }
 func processDepartures(input,dest string,convert bool,log func(string),reference ...string)error{
+ return processDepartureOutput(input,dest,convert,0,true,log,reference...)
+}
+func processDepartureOutput(input,dest string,convert bool,output int,overwrite bool,log func(string),reference ...string)error{
  a,_:=filepath.Abs(input);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al origen")}
  var all []Departure;var meta AnnexMeta; metas:=map[string]AnnexMeta{}
  read:=func(f *excelize.File,name string)error{defer f.Close();r,m,x,e:=readDepartures(f,convert);if e!=nil{return fmt.Errorf("%s: %w",name,e)};if convert {if m.Unit==""{m.Unit=r[0][0]};for _,d:=range r{if d[0]!=m.Unit{return fmt.Errorf("unidad inconsistente: %s",name)}};if _,ok:=metas[m.Unit];ok{return fmt.Errorf("unidad repetida en ZIP: %s",m.Unit)};metas[m.Unit]=m};meta=m;all=append(all,r...);log(fmt.Sprintf("%s: %d salidas, %d FS excluidos",name,len(r),x));return nil}
@@ -72,10 +75,28 @@ func processDepartures(input,dest string,convert bool,log func(string),reference
  if len(all)==0{return fmt.Errorf("sin anexos válidos")}
  if convert {if e:=resolveUsers(all,reference,log);e!=nil{return e}}
  sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})
- f:=excelize.NewFile();defer f.Close()
- if convert&&len(metas)>1 {if e:=writeMulti(f,all,metas,log);e!=nil{return e}} else {if e:=writeDepartures(f,all,meta,convert);e!=nil{return e}}
- if e:=os.MkdirAll(filepath.Dir(dest),0755);e!=nil{return e};tmp,e:=os.CreateTemp(filepath.Dir(dest),"redts-*.xlsx");if e!=nil{return e};name:=tmp.Name();tmp.Close();defer os.Remove(name);log("Guardando Excel final...");if e=f.SaveAs(name);e!=nil{return e};if e=os.Rename(name,dest);e!=nil{return e};log(fmt.Sprintf("Total: %d salidas",len(all)));return nil
+ if !convert{output=0}
+ return saveDepartureOutputs(all,meta,metas,dest,convert,output,overwrite,log)
 }
+func saveDepartureOutputs(all []Departure,meta AnnexMeta,metas map[string]AnnexMeta,dest string,convert bool,output int,overwrite bool,log func(string))error{
+ type job struct{path string;rows []Departure;meta AnnexMeta;multi bool}
+ var jobs []job
+ if output!=1{jobs=append(jobs,job{dest,all,meta,convert&&len(metas)>1})}
+ if output!=0{
+  dir:=dest;if output==2{dir=strings.TrimSuffix(dest,filepath.Ext(dest))+" - por unidad"}
+  units:=[]string{};grouped:=map[string][]Departure{};for u:=range metas{units=append(units,u)};sort.Strings(units);for _,d:=range all{grouped[d[0]]=append(grouped[d[0]],d)}
+  for _,u:=range units{m:=metas[u];safe:=func(s string)string{return strings.Map(func(r rune)rune{if r>='0'&&r<='9'||r=='-'{return r};return -1},s)};name:=fmt.Sprintf("PO %s U%s - Anexo 8.xlsx",safe(m.Year),safe(u));jobs=append(jobs,job{filepath.Join(dir,name),grouped[u],m,false})}
+ }
+ seen:=map[string]bool{};for _,j:=range jobs{p:=strings.ToLower(filepath.Clean(j.path));if seen[p]{return fmt.Errorf("nombre de salida duplicado: %s",j.path)};seen[p]=true;if st,e:=os.Stat(j.path);e==nil{if st.IsDir()||!overwrite{return fmt.Errorf("destino existente: %s",j.path)}}else if !os.IsNotExist(e){return e}}
+ for _,j:=range jobs{
+  log("Generando "+j.path)
+  e:=func()error{f:=excelize.NewFile();defer f.Close();if j.multi{if e:=writeMulti(f,j.rows,metas,log);e!=nil{return e}}else{if e:=writeDepartures(f,j.rows,j.meta,convert);e!=nil{return e}}
+  if e:=os.MkdirAll(filepath.Dir(j.path),0755);e!=nil{return e};tmp,e:=os.CreateTemp(filepath.Dir(j.path),"redts-*.xlsx");if e!=nil{return e};name:=tmp.Name();tmp.Close();defer os.Remove(name);if e=f.SaveAs(name);e!=nil{return e};return os.Rename(name,j.path)}()
+  if e!=nil{return fmt.Errorf("%s: %w",j.path,e)};log("Guardado: "+j.path)
+ }
+ log(fmt.Sprintf("Total: %d salidas, %d archivos",len(all),len(jobs)));return nil
+}
+
 func writeDepartures(f *excelize.File,all []Departure,m AnnexMeta,convert bool)error{
  return writeDepartureSheets(f,all,m,convert,true,"",nil)
 }
@@ -99,7 +120,7 @@ func writeDepartureSheets(f *excelize.File,all []Departure,m AnnexMeta,convert,s
  if e=sw.Flush();e!=nil{return e}
  }
  if !convert{return err}
- _,e=f.NewSheet(prefix+"Capacidades");ck(e);put(prefix+"Capacidades",3,1,"Tipo Bus");put(prefix+"Capacidades",4,1,"Capacidad");for i,c:=range m.Capacities{put(prefix+"Capacidades",3,i+2,c[0]);put(prefix+"Capacidades",4,i+2,c[1])}
+ _,e=f.NewSheet(prefix+"Capacidades");ck(e);put(prefix+"Capacidades",3,1,"Tipo Bus");put(prefix+"Capacidades",4,1,"Capacidad");for i,c:=range m.Capacities{put(prefix+"Capacidades",3,i+2,c[0]);n,e:=strconv.Atoi(c[1]);if e!=nil{return e};put(prefix+"Capacidades",4,i+2,n)}
  groups:=map[string][]Departure{};var keys []string
  for _,d:=range all{if _,ok:=groups[d[1]];!ok{keys=append(keys,d[1])};groups[d[1]]=append(groups[d[1]],d)}
  for _,key:=range keys{rows:=groups[key];s:=rows[0][2];if s==""{s="TS_"+key};s=prefix+s;if idx,_:=f.GetSheetIndex(s);idx>=0{s=prefix+"TS_"+key};if log!=nil{log("Generando "+s)};_,e=f.NewSheet(s);if e!=nil{return e};for i,v:=range []string{rows[0][0],key,rows[0][2],m.Year,m.From+" al "+m.To}{put(s,1,i+1,[]string{"UNIDAD DE NEGOCIO","CÓDIGO TS","CÓDIGO USUARIO","AÑO","VIGENCIA"}[i]);put(s,4,i+1,v)}
