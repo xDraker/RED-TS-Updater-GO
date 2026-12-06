@@ -25,6 +25,14 @@ var fields [3]uintptr
 var buttons [4]uintptr
 var logBox, window uintptr
 var busy bool
+var outputMode=1
+var outputButtons [3]uintptr
+func updateOutput(){
+ for i,v:=range outputButtons{show:=uintptr(0);if mode==2{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if i==outputMode{state=1};send.Call(v,0xF1,state,0)}
+ if mode==2{if outputMode==1{set(labels[2],"3. Carpeta de salida")}else{set(labels[2],"3. Excel de salida")}}
+}
+func pickFolder()string{var b [32768]uint16;type browse struct{owner,root,display,title uintptr;flags uint32;callback,param uintptr;image int32};x:=browse{owner:window,display:uintptr(unsafe.Pointer(&b[0])),title:ptr("Seleccione carpeta de salida"),flags:0x41};shell:=syscall.NewLazyDLL("shell32.dll");p,_,_:=shell.NewProc("SHBrowseForFolderW").Call(uintptr(unsafe.Pointer(&x)));if p==0{return ""};defer syscall.NewLazyDLL("ole32.dll").NewProc("CoTaskMemFree").Call(p);v,_,_:=shell.NewProc("SHGetPathFromIDListW").Call(p,uintptr(unsafe.Pointer(&b[0])));if v==0{return ""};return syscall.UTF16ToString(b[:])}
+
 var mode int
 var labels [3]uintptr
 var tabs [3]uintptr
@@ -34,7 +42,7 @@ func switchMode(n int) {
  names:= [3][3]string{{"1. Excel base vigente","2. ZIP con Anexos N°1","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","","2. Excel consolidado"},{"1. Anexo 4 Excel o ZIP","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"}}
  for i:=range fields {set(labels[i],names[n][i]);set(fields[i],saved[n][i]);show:=uintptr(5);if n==1&&i==1{show=0};for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
  for i,v:=range tabs {state:=uintptr(0);if i==n{state=1};send.Call(v,0xF1,state,0)}
- set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8"}[n]);set(logBox,"")
+ set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8"}[n]);set(logBox,"");updateOutput()
 }
 var results = make(chan string, 1)
 var logs = make(chan string, 1024)
@@ -73,6 +81,7 @@ type ofn struct {
 }
 
 func pick(i int) string {
+ if i==2&&mode==2&&outputMode==1{return pickFolder()}
 	b := make([]uint16, 32768)
 	copy(b, syscall.StringToUTF16(text(fields[i])))
 	filter := "Excel (*.xlsx)\x00*.xlsx\x00\x00"
@@ -112,13 +121,14 @@ func wnd(h, m, w, l uintptr) uintptr {
 		if busy {
 			return 0
 		}
-		if id>=201 && id<=203 {switchMode(id-201);return 0}
+		if id>=301&&id<=303&&mode==2{outputMode=id-301;set(fields[2],"");updateOutput();return 0}
+        if id>=201 && id<=203 {switchMode(id-201);return 0}
 		if id >= 101 && id <= 103 {
 			i := id - 101
 			if p := pick(i); p != "" {
 				set(fields[i], p)
 				if i == 0 && text(fields[2]) == "" {
-					set(fields[2], filepath.Join(filepath.Dir(p), []string{"Horarios RED-TS actualizado ","Anexos 8 consolidado ","Anexo 8 convertido "}[mode]+time.Now().Format("2006-01-02")+".xlsx"))
+					if mode==2&&outputMode==1{set(fields[2],filepath.Join(filepath.Dir(p),"Anexos 8 por unidad"))}else{set(fields[2], filepath.Join(filepath.Dir(p), []string{"Horarios RED-TS actualizado ","Anexos 8 consolidado ","Anexo 8 convertido "}[mode]+time.Now().Format("2006-01-02")+".xlsx"))}
 				}
 			}
 			return 0
@@ -129,7 +139,8 @@ func wnd(h, m, w, l uintptr) uintptr {
 				msg("Seleccione los archivos requeridos.", 0x30)
 				return 0
 			}
-			if _, e := os.Stat(c); e == nil && msg("¿Reemplazar el archivo de salida?", 0x24) != 6 {
+			overwrite:=false
+            if mode==2 {overwrite=msg("¿Autoriza reemplazar archivos de salida existentes? Si responde No, se detendrá si existe alguno.",0x24)==6} else if _, e := os.Stat(c); e == nil && msg("¿Reemplazar el archivo de salida?", 0x24) != 6 {
 				return 0
 			}
 			busy = true
@@ -138,7 +149,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 			set(logBox, "")
 			go func() {
-				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else {e=processDepartures(a,c,mode==2,logger,b)}
+				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else {e=processDepartureOutput(a,c,mode==2,outputMode,overwrite||mode!=2,logger,b)}
 				s := "Actualización completada: " + c
 				if e != nil {
 					s = "ERROR: " + e.Error()
@@ -161,7 +172,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 		s := <-results
 		appendLog(s)
 		busy = false
-		for _, v := range buttons {
+		for _, v := range append(buttons[:],tabs[:]...) {
 			enable.Call(v, 1)
 		}
 		flags := uintptr(0x40)
@@ -209,7 +220,7 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.4"), 0x00CA0000, 100, 100, 850, 650, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.5"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}
@@ -220,9 +231,10 @@ func main() {
 		fields[i] = control("EDIT", "", 0x800000|0x80, 20, y+24, 650, 28, 0)
 		buttons[i] = control("BUTTON", "Examinar...", 0, 680, y+24, 130, 28, 101+i)
 	}
-	buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 295, 790, 45, 104)
-	control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 355, 790, 22, 0)
-	logBox = control("EDIT", "", 0x800000|0x200000|0x804|0x40, 20, 380, 790, 210, 0)
+	for i,n:=range []string{"Consolidado","Por unidad","Ambos"}{outputButtons[i]=control("BUTTON",n,0x1003,20+i*265,290,260,30,301+i)}
+ buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 335, 790, 45, 104)
+	control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 395, 790, 22, 0)
+	logBox = control("EDIT", "", 0x800000|0x200000|0x804|0x40, 20, 420, 790, 210, 0)
 	switchMode(0)
 	user.NewProc("ShowWindow").Call(window, 5)
 	var m winmsg
