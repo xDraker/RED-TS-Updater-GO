@@ -76,7 +76,7 @@ func pick(i int) string {
 	b := make([]uint16, 32768)
 	copy(b, syscall.StringToUTF16(text(fields[i])))
 	filter := "Excel (*.xlsx)\x00*.xlsx\x00\x00"
-	if mode != 0 && (i == 0 || i == 1) { filter = "Excel o ZIP (*.xlsx;*.xlsm;*.zip)\\x00*.xlsx;*.xlsm;*.zip\\x00\\x00" }
+	if mode != 0 && (i == 0 || i == 1) { filter = "Excel o ZIP (*.xlsx;*.xlsm;*.zip)\x00*.xlsx;*.xlsm;*.zip\x00\x00" }
 	if i == 1 && mode == 0 {
 		filter = "ZIP (*.zip)\x00*.zip\x00\x00"
 	}
@@ -133,7 +133,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 				return 0
 			}
 			busy = true
-			for _, v := range buttons {
+			for _, v := range append(buttons[:],tabs[:]...) {
 				enable.Call(v, 0)
 			}
 			set(logBox, "")
@@ -209,7 +209,7 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.2"), 0x00CA0000, 100, 100, 850, 650, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.3"), 0x00CA0000, 100, 100, 850, 650, 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}
