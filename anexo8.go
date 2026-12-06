@@ -15,7 +15,7 @@ import (
 
 type Departure [9]string
 type AnnexMeta struct { Unit, Year, From, To string; Capacities [][]string }
-func val(r []string,i int) string { if i>=len(r) {return ""}; return strings.TrimSpace(r[i]) }
+func val(r []string,i int) string { if i<0||i>=len(r) {return ""}; return strings.TrimSpace(r[i]) }
 func departureTime(s string)(string,error){
  if n,e:=strconv.ParseFloat(s,64); e==nil && n>=0 && n<1 {return clock(int(math.Round(n*86400))%86400,true),nil}
  for _,layout:=range []string{"15:04:05","15:04","3:04:05 PM","3:04 PM"} {if t,e:=time.Parse(layout,strings.ToUpper(s));e==nil{return t.Format("15:04:05"),nil}}
@@ -23,21 +23,39 @@ func departureTime(s string)(string,error){
 }
 func dayIndex(s string) int {switch strings.ToLower(strings.TrimSpace(s)){case "laboral":return 0;case "sábado","sabado":return 1;case "domingo","domingo y festivos":return 2};return -1}
 func slot(d Departure) int {i:=dayIndex(d[4])*4;if d[5]<"05:30:00"{i+=2};if d[3]=="Retorno"{i++};return i}
+func headerKey(s string) string {
+ s=strings.NewReplacer("á","a","é","e","í","i","ó","o","ú","u","ü","u").Replace(strings.ToLower(s))
+ return strings.Map(func(r rune)rune{if r>='a'&&r<='z'||r>='0'&&r<='9'{return r};return -1},s)
+}
+func annexColumns(r []string) [7]int {
+ c:=[7]int{-1,-1,-1,-1,-1,-1,-1}
+ for i,v:=range r {switch headerKey(v){
+ case "unidad","unidadservicio","unidaddeservicio","unidadnegocio","unidaddenegocio","us":c[0]=i
+ case "codigots","codts","serviciots","codigoserviciots":c[1]=i
+ case "serviciousuario","codigousuario","codigousuarioservicio","codigodeserviciousuario","codigoserviciousuario":c[2]=i
+ case "sentido":c[3]=i
+ case "tipodia","tipodedia":c[4]=i
+ case "horainicio","horadeinicio","horainicioitinerario","horasalida","horadesalida":c[5]=i
+ case "tipobus","tipodebus":c[6]=i
+ }}
+ return c
+}
 func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,error){
  var meta AnnexMeta
  for _,s:=range f.GetSheetList(){
   rr,e:=f.GetRows(s,excelize.Options{RawCellValue:true});if e!=nil{return nil,meta,0,e}
   for h,r:=range rr {if h>24{break}
-   if convert {if !strings.EqualFold(val(r,9),"HORA_INICIO")||!strings.EqualFold(val(r,6),"SENTIDO"){continue}} else {if !strings.EqualFold(val(r,5),"Hora Salida")||!strings.EqualFold(val(r,3),"Sentido"){continue}}
+   cols:=annexColumns(r)
+   if convert {if cols[0]<0||cols[1]<0||cols[3]<0||cols[4]<0||cols[5]<0||cols[6]<0{continue}} else {if !strings.EqualFold(val(r,5),"Hora Salida")||!strings.EqualFold(val(r,3),"Sentido"){continue}}
    meta.Unit,_=f.GetCellValue(s,"D2");meta.Year,_=f.GetCellValue(s,"D3");meta.From,_=f.GetCellValue(s,"D4");meta.To,_=f.GetCellValue(s,"D5")
    if convert {if caps,e:=f.GetRows("Diccionario");e==nil {for _,c:=range caps {if len(c)>=3 {if _,e:=strconv.Atoi(val(c,2));e==nil && val(c,1)!="" {meta.Capacities=append(meta.Capacities,[]string{val(c,1),val(c,2)})}}}}}
    var out []Departure;excluded:=0
    for j,r:=range rr[h+1:] {if val(r,0)==""{continue};var d Departure
-    if convert {if strings.EqualFold(val(r,6),"FS"){excluded++;continue};d=Departure{val(r,0),val(r,4),val(r,5),val(r,6),val(r,7),val(r,9),"","",val(r,17)}} else {for k:=range d{d[k]=val(r,k)}}
+    if convert {if strings.EqualFold(val(r,cols[3]),"FS"){excluded++;continue};d=Departure{val(r,cols[0]),val(r,cols[1]),val(r,cols[2]),val(r,cols[3]),val(r,cols[4]),val(r,cols[5]),"","",val(r,cols[6])}} else {for k:=range d{d[k]=val(r,k)}}
     switch strings.ToLower(d[3]){case "ida":d[3]="Ida";case "ret","retorno":d[3]="Retorno";default:return nil,meta,excluded,fmt.Errorf("%s fila %d: sentido inválido %q",s,h+j+2,d[3])}
     day:=dayIndex(d[4]);if day<0{return nil,meta,excluded,fmt.Errorf("tipo día inválido: %s",d[4])};d[4]=[]string{"Laboral","Sábado","Domingo"}[day]
     d[5],e=departureTime(d[5]);if e!=nil{return nil,meta,excluded,e};if d[6]!=""{d[6],e=departureTime(d[6]);if e!=nil{return nil,meta,excluded,e}}
-    if d[1]==""||d[2]==""||d[8]==""{return nil,meta,excluded,fmt.Errorf("%s fila %d incompleta",s,h+j+2)}
+    if d[1]==""||d[8]==""{return nil,meta,excluded,fmt.Errorf("%s fila %d incompleta",s,h+j+2)}
     out=append(out,d)
    }
    if len(out)==0{return nil,meta,excluded,fmt.Errorf("sin salidas")}
@@ -46,12 +64,13 @@ func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,err
  }
  return nil,meta,0,fmt.Errorf("encabezado de Anexo no encontrado; se requiere hoja tabular")
 }
-func processDepartures(input,dest string,convert bool,log func(string))error{
+func processDepartures(input,dest string,convert bool,log func(string),reference ...string)error{
  a,_:=filepath.Abs(input);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al origen")}
  var all []Departure;var meta AnnexMeta
  read:=func(f *excelize.File,name string)error{defer f.Close();r,m,x,e:=readDepartures(f,convert);if e!=nil{return fmt.Errorf("%s: %w",name,e)};if convert&&len(all)>0&&(meta.Unit!=m.Unit||meta.Year!=m.Year||meta.From!=m.From||meta.To!=m.To){return fmt.Errorf("conversión: seleccione anexos de una misma unidad y vigencia")};meta=m;all=append(all,r...);log(fmt.Sprintf("%s: %d salidas, %d FS excluidos",name,len(r),x));return nil}
  if strings.EqualFold(filepath.Ext(input),".zip"){z,e:=zip.OpenReader(input);if e!=nil{return e};defer z.Close();for _,entry:=range z.File{ext:=strings.ToLower(filepath.Ext(entry.Name));if ext!=".xlsx"&&ext!=".xlsm"{continue};if strings.HasPrefix(filepath.Base(entry.Name),"~$"){continue};rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return e};if e=read(f,entry.Name);e!=nil{return e}}}else{f,e:=excelize.OpenFile(input);if e!=nil{return e};if e=read(f,input);e!=nil{return e}}
  if len(all)==0{return fmt.Errorf("sin anexos válidos")}
+ if convert {if e:=resolveUsers(all,reference,log);e!=nil{return e}}
  sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})
  f:=excelize.NewFile();defer f.Close()
  if e:=writeDepartures(f,all,meta,convert);e!=nil{return e}
@@ -81,4 +100,16 @@ func writeDepartures(f *excelize.File,all []Departure,m AnnexMeta,convert bool)e
  ck(f.SetPanes(s,&excelize.Panes{Freeze:true,YSplit:9,TopLeftCell:"A10",ActivePane:"bottomLeft"}))
  }
  return err
+}
+
+func resolveUsers(rows []Departure, refs []string, log func(string))error{
+ codes:=map[string]map[string]bool{}
+ add:=func(u,ts,user string){if u==""||ts==""||user==""{return};k:=u+"|"+ts;if codes[k]==nil{codes[k]=map[string]bool{}};codes[k][user]=true}
+ for _,d:=range rows{add(d[0],d[1],d[2])}
+ read:=func(f *excelize.File)error{defer f.Close();for _,s:=range f.GetSheetList(){rr,e:=f.GetRows(s,excelize.Options{RawCellValue:true});if e!=nil{return e};for h,r:=range rr{if h>24{break};c:=annexColumns(r);if c[0]<0||c[1]<0||c[2]<0{continue};for _,v:=range rr[h+1:]{add(val(v,c[0]),val(v,c[1]),val(v,c[2]))};break}};return nil}
+ for _,p:=range refs{if p==""{continue};if strings.EqualFold(filepath.Ext(p),".zip"){z,e:=zip.OpenReader(p);if e!=nil{return e};for _,entry:=range z.File{if !strings.EqualFold(filepath.Ext(entry.Name),".xlsx"){continue};rd,e:=entry.Open();if e!=nil{z.Close();return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{z.Close();return e};if e=read(f);e!=nil{z.Close();return e}};z.Close()}else{f,e:=excelize.OpenFile(p);if e!=nil{return e};if e=read(f);e!=nil{return e}}}
+ missing:=map[string]bool{};filled:=0
+ for i,d:=range rows{if d[2]!=""{continue};k:=d[0]+"|"+d[1];if len(codes[k])==1{for v:=range codes[k]{rows[i][2]=v;filled++}}else{missing[k]=true}}
+ for k:=range missing{log("ADVERTENCIA: Código Usuario sin equivalencia inequívoca: "+k)}
+ log(fmt.Sprintf("Códigos recuperados: %d salidas; recorridos sin equivalencia: %d",filled,len(missing)));return nil
 }
