@@ -74,7 +74,7 @@ func processDepartures(input,dest string,convert bool,log func(string),reference
  sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})
  f:=excelize.NewFile();defer f.Close()
  if convert&&len(metas)>1 {if e:=writeMulti(f,all,metas,log);e!=nil{return e}} else {if e:=writeDepartures(f,all,meta,convert);e!=nil{return e}}
- if e:=os.MkdirAll(filepath.Dir(dest),0755);e!=nil{return e};tmp,e:=os.CreateTemp(filepath.Dir(dest),"redts-*.xlsx");if e!=nil{return e};name:=tmp.Name();tmp.Close();defer os.Remove(name);if e=f.SaveAs(name);e!=nil{return e};if e=os.Rename(name,dest);e!=nil{return e};log(fmt.Sprintf("Total: %d salidas",len(all)));return nil
+ if e:=os.MkdirAll(filepath.Dir(dest),0755);e!=nil{return e};tmp,e:=os.CreateTemp(filepath.Dir(dest),"redts-*.xlsx");if e!=nil{return e};name:=tmp.Name();tmp.Close();defer os.Remove(name);log("Guardando Excel final...");if e=f.SaveAs(name);e!=nil{return e};if e=os.Rename(name,dest);e!=nil{return e};log(fmt.Sprintf("Total: %d salidas",len(all)));return nil
 }
 func writeDepartures(f *excelize.File,all []Departure,m AnnexMeta,convert bool)error{
  return writeDepartureSheets(f,all,m,convert,true,"",nil)
@@ -86,10 +86,17 @@ func writeDepartureSheets(f *excelize.File,all []Departure,m AnnexMeta,convert,s
  style:=func(bg string,bold bool,num int)int{id,e:=f.NewStyle(&excelize.Style{Font:&excelize.Font{Family:"Arial",Size:10,Bold:bold},Fill:excelize.Fill{Type:"pattern",Pattern:1,Color:[]string{bg}},Alignment:&excelize.Alignment{Horizontal:"center",Vertical:"center"},Border:[]excelize.Border{{Type:"left",Color:"000000",Style:1},{Type:"right",Color:"000000",Style:1},{Type:"top",Color:"000000",Style:1},{Type:"bottom",Color:"000000",Style:1}},NumFmt:num});ck(e);return id}
  head:=style("D9E1F2",true,0);body:=style("FFFFFF",false,0);night:=style("E7E6E6",false,0);fmtTime:="hh:mm:ss";ts,e:=f.NewStyle(&excelize.Style{CustomNumFmt:&fmtTime,Alignment:&excelize.Alignment{Horizontal:"center"},Border:[]excelize.Border{{Type:"left",Color:"000000",Style:1},{Type:"right",Color:"000000",Style:1},{Type:"top",Color:"000000",Style:1},{Type:"bottom",Color:"000000",Style:1}}});ck(e)
  if summary {
- ck(f.SetSheetName("Sheet1","Salidas"));s:="Salidas";put(s,1,1,"ANEXO-PO N° 8: ITINERARIOS");if convert{for i,v:=range []string{m.Unit,m.Year,m.From,m.To}{put(s,1,i+2,[]string{"UNIDAD DE SERVICIO","AÑO","FECHA INICIO","FECHA TÉRMINO"}[i]);put(s,4,i+2,v)}}
- for i,v:=range []string{"Unidad","Codigo TS","Codigo Usuario","Sentido","Tipo Dia","Hora Salida","MH","Periodo","Tipo Bus"}{put(s,i+1,7,v)}
- ck(f.SetCellStyle(s,"A7","I7",head));ck(f.SetColWidth(s,"A","I",19));ck(f.SetPanes(s,&excelize.Panes{Freeze:true,YSplit:7,TopLeftCell:"A8",ActivePane:"bottomLeft"}))
- for i,d:=range all{for j,v:=range d{put(s,j+1,i+8,v)}};ck(f.AutoFilter(s,fmt.Sprintf("A7:I%d",len(all)+7),nil))
+ if len(all)>1048569{return fmt.Errorf("Salidas supera el límite de filas Excel")}
+ if e:=f.SetSheetName("Sheet1","Salidas");e!=nil{return e}
+ s:="Salidas";sw,e:=f.NewStreamWriter(s);if e!=nil{return e}
+ if e=sw.SetColWidth(1,9,19);e!=nil{return e}
+ if e=sw.SetPanes(&excelize.Panes{Freeze:true,YSplit:7,TopLeftCell:"A8",ActivePane:"bottomLeft"});e!=nil{return e}
+ if e=sw.SetRow("A1",[]interface{}{"ANEXO-PO N° 8: ITINERARIOS"});e!=nil{return e}
+ if convert{for i,v:=range []string{m.Unit,m.Year,m.From,m.To}{if e=sw.SetRow(fmt.Sprintf("A%d",i+2),[]interface{}{[]string{"UNIDAD DE SERVICIO","AÑO","FECHA INICIO","FECHA TÉRMINO"}[i],nil,nil,v});e!=nil{return e}}}
+ headers:=[]interface{}{};for _,v:=range []string{"Unidad","Codigo TS","Codigo Usuario","Sentido","Tipo Dia","Hora Salida","MH","Periodo","Tipo Bus"}{headers=append(headers,excelize.Cell{StyleID:head,Value:v})}
+ if e=sw.SetRow("A7",headers);e!=nil{return e}
+ for i,d:=range all{values:=make([]interface{},9);for j,v:=range d{values[j]=v};t,e:=time.Parse("15:04:05",d[5]);if e!=nil{return e};values[5]=excelize.Cell{StyleID:ts,Value:float64(t.Hour()*3600+t.Minute()*60+t.Second())/86400};if e=sw.SetRow(fmt.Sprintf("A%d",i+8),values);e!=nil{return e}}
+ if e=sw.Flush();e!=nil{return e}
  }
  if !convert{return err}
  _,e=f.NewSheet(prefix+"Capacidades");ck(e);put(prefix+"Capacidades",3,1,"Tipo Bus");put(prefix+"Capacidades",4,1,"Capacidad");for i,c:=range m.Capacities{put(prefix+"Capacidades",3,i+2,c[0]);put(prefix+"Capacidades",4,i+2,c[1])}
