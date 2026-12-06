@@ -1,8 +1,12 @@
+<p align="center">
+  <img src="assets/logo.png" alt="RED/TS Updater" width="240">
+</p>
+
 # RED-TS Updater GO
 
-![Go](https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white)
+![Go](https://img.shields.io/badge/Go-1.23.2-00ADD8?logo=go&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/versión-2.0.0%20preliminar-orange)
+![Version](https://img.shields.io/badge/versión-2.2.5%20preview-orange)
 ![Portable](https://img.shields.io/badge/distribución-portable-2ea44f)
 
 Aplicación de escritorio para actualizar y consolidar los horarios de operación de RED-TS a partir de un Excel base vigente y los Anexos N.º 1 distribuidos en un archivo ZIP.
@@ -11,14 +15,24 @@ Reimplementada en Go con interfaz gráfica nativa Win32 y Excelize, con el objet
 
 ## Descarga
 
-[**Descargar desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions/runs/47537941017)
+[**Descargar desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions)
 
-En la sección **Artifacts**, descarga `RED-TS-Updater-GO-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
+En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.2.5-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
 
-> Versión preliminar: la compilación y las pruebas unitarias finalizaron correctamente. La validación integral con anexos reales y la interfaz en Windows siguen pendientes.
+> Versión 2.2.5 (preview): compilación y validación de esta versión pendientes de confirmación.
+
+## Módulos disponibles (v2.2.5)
+
+- Anexo 1: actualización de horarios.
+- Anexo 8: consolidación de itinerarios originales y convertidos.
+- Anexo 4 → 8: conversión de salidas comerciales.
+- Para Anexos 8: salida consolidada, por unidad o ambas.
 
 ## Características
 
+- Cancelación controlada mediante el botón DETENER PROCESO; los archivos ya guardados se conservan.
+
+- Apertura automática de la carpeta de salida al completar el proceso.
 - Ejecutable único para Windows x64, sin consola ni instalador.
 - No requiere Go, Python, .NET ni Microsoft Excel en el equipo de destino.
 - Lectura de anexos XLSX/XLSM directamente desde ZIP.
@@ -28,6 +42,12 @@ En la sección **Artifacts**, descarga `RED-TS-Updater-GO-win-x64`, descomprime 
 - Normalización de horas a HH:mm o HH:mm:ss y comparación semántica.
 - Detección de claves duplicadas y registros incompletos.
 - Registro de procesamiento y generación de hojas de control y cambios.
+
+## Referencias de códigos de servicio
+
+Se recuperan también códigos desde las hojas de itinerarios del propio Anexo 8. Si quedan servicios sin equivalencia única, se registra una advertencia antes de exportar y se incluye la hoja Control códigos.
+
+En Anexo 8 y Anexo 4 → 8 se puede seleccionar un Excel o ZIP de referencia con Unidad, Código TS y Código Usuario. Las equivalencias ambiguas o ausentes no se inventan. También se leen las cabeceras de itinerarios oficiales.
 
 ## Uso
 
@@ -97,7 +117,7 @@ El [Pull Request #1](https://github.com/xDraker/RED-TS-Updater-GO/pull/1) incorp
 
 - Pendiente validar resultados con anexos operacionales reales, incluidos traslados entre unidades.
 - Pendiente verificar el reemplazo de archivos de salida existentes.
-- La interfaz preliminar no incluye arrastrar y soltar ni apertura automática de la carpeta de destino.
+- La interfaz preliminar no incluye arrastrar y soltar.
 - No se ha declarado una versión estable ni publicado un release oficial.
 
 ## Proyecto original
