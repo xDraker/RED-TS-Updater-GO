@@ -77,9 +77,10 @@ func processDepartures(input,dest string,convert bool,log func(string),reference
 }
 func processDepartureOutput(input,dest string,convert bool,output int,overwrite bool,log func(string),reference ...string)error{
  a,_:=filepath.Abs(input);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al origen")}
- var all []Departure;var meta AnnexMeta; metas:=map[string]AnnexMeta{}
+ var all []Departure;var embedded []Departure;var meta AnnexMeta; metas:=map[string]AnnexMeta{}
  read:=func(f *excelize.File,name string)error{
  defer f.Close();r,m,x,e:=readDepartures(f,convert);if e!=nil{return fmt.Errorf("%s: %w",name,e)}
+ if !convert {if e:=scanUserCodes(f,func(u,t,v string){embedded=append(embedded,Departure{u,t,v})});e!=nil{return e}}
  grouped:=map[string][]Departure{};for _,d:=range r{grouped[d[0]]=append(grouped[d[0]],d)}
  for u,rows:=range grouped{
   if _,ok:=metas[u];ok{return fmt.Errorf("unidad repetida U%s en %s; evite mezclar anexos de la misma unidad",u,name)}
@@ -97,7 +98,8 @@ func processDepartureOutput(input,dest string,convert bool,output int,overwrite 
 
  if strings.EqualFold(filepath.Ext(input),".zip"){z,e:=zip.OpenReader(input);if e!=nil{return e};defer z.Close();for _,entry:=range z.File{if e:=checkStop();e!=nil{return e};ext:=strings.ToLower(filepath.Ext(entry.Name));if ext!=".xlsx"&&ext!=".xlsm"{continue};if strings.HasPrefix(filepath.Base(entry.Name),"~$"){continue};rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return e};if e=read(f,entry.Name);e!=nil{return e}}}else{f,e:=excelize.OpenFile(input);if e!=nil{return e};if e=read(f,input);e!=nil{return e}}
  if len(all)==0{return fmt.Errorf("sin anexos válidos")}
- if e:=resolveUsers(all,reference,log);e!=nil{return e}
+ n:=len(all);all=append(all,embedded...);if e:=resolveUsers(all,reference,log);e!=nil{return e};all=all[:n]
+ missing:=userIssues(all);if len(missing)>0{log(fmt.Sprintf("ADVERTENCIA: %d servicios sin equivalencia única; consulte Control códigos",len(missing)))}
  sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})
  return saveDepartureOutputs(all,meta,metas,dest,true,output,overwrite,log)
 }
@@ -115,7 +117,7 @@ func saveDepartureOutputs(all []Departure,meta AnnexMeta,metas map[string]AnnexM
   if e:=checkStop();e!=nil{return e}
   log("Generando "+j.path)
   e:=func()error{f:=excelize.NewFile();defer f.Close();if j.multi{if e:=writeMulti(f,j.rows,metas,log);e!=nil{return e}}else{if e:=writeDepartures(f,j.rows,j.meta,convert);e!=nil{return e}}
-  if e:=os.MkdirAll(filepath.Dir(j.path),0755);e!=nil{return e};tmp,e:=os.CreateTemp(filepath.Dir(j.path),"redts-*.xlsx");if e!=nil{return e};name:=tmp.Name();tmp.Close();defer os.Remove(name);if e=f.SaveAs(name);e!=nil{return e};if e:=checkStop();e!=nil{return e};return os.Rename(name,j.path)}()
+  if e:=writeUserControl(f,j.rows);e!=nil{return e};if e:=os.MkdirAll(filepath.Dir(j.path),0755);e!=nil{return e};tmp,e:=os.CreateTemp(filepath.Dir(j.path),"redts-*.xlsx");if e!=nil{return e};name:=tmp.Name();tmp.Close();defer os.Remove(name);if e=f.SaveAs(name);e!=nil{return e};if e:=checkStop();e!=nil{return e};return os.Rename(name,j.path)}()
   if e!=nil{return fmt.Errorf("%s: %w",j.path,e)};log("Guardado: "+j.path)
  }
  log(fmt.Sprintf("Total: %d salidas, %d archivos",len(all),len(jobs)));return nil
@@ -159,14 +161,16 @@ func writeDepartureSheets(f *excelize.File,all []Departure,m AnnexMeta,convert,s
  return err
 }
 
+func scanUserCodes(f *excelize.File,add func(string,string,string))error{for _,s:=range f.GetSheetList(){if e:=checkStop();e!=nil{return e};u,_:=f.GetCellValue(s,"D1");ts,_:=f.GetCellValue(s,"D2");usr,_:=f.GetCellValue(s,"D3");a1,_:=f.GetCellValue(s,"A1");a2,_:=f.GetCellValue(s,"A2");a3,_:=f.GetCellValue(s,"A3");if strings.Contains(headerKey(a1),"unidad")&&strings.Contains(headerKey(a2),"ts")&&strings.Contains(headerKey(a3),"usuario"){add(strings.TrimSpace(u),strings.TrimSpace(ts),strings.TrimSpace(usr))};rr,e:=f.GetRows(s,excelize.Options{RawCellValue:true});if e!=nil{return e};for h,r:=range rr{if h>24{break};c:=annexColumns(r);if c[0]<0||c[1]<0||c[2]<0{continue};for _,v:=range rr[h+1:]{add(val(v,c[0]),val(v,c[1]),val(v,c[2]))};break}};return nil}
+func userKey(u,t string)string{return strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(u)),"U")+"|"+strings.ToUpper(strings.TrimSpace(t))}
 func resolveUsers(rows []Departure, refs []string, log func(string))error{
  codes:=map[string]map[string]bool{}
- add:=func(u,ts,user string){if u==""||ts==""||user==""{return};k:=u+"|"+ts;if codes[k]==nil{codes[k]=map[string]bool{}};codes[k][user]=true}
+ add:=func(u,ts,user string){if u==""||ts==""||user==""{return};k:=userKey(u,ts);if codes[k]==nil{codes[k]=map[string]bool{}};codes[k][user]=true}
  for _,d:=range rows{add(d[0],d[1],d[2])}
- read:=func(f *excelize.File)error{defer f.Close();for _,s:=range f.GetSheetList(){if e:=checkStop();e!=nil{return e};u,_:=f.GetCellValue(s,"D1");ts,_:=f.GetCellValue(s,"D2");usr,_:=f.GetCellValue(s,"D3");a1,_:=f.GetCellValue(s,"A1");a2,_:=f.GetCellValue(s,"A2");a3,_:=f.GetCellValue(s,"A3");if strings.Contains(headerKey(a1),"unidad")&&strings.Contains(headerKey(a2),"ts")&&strings.Contains(headerKey(a3),"usuario"){add(strings.TrimSpace(u),strings.TrimSpace(ts),strings.TrimSpace(usr))};rr,e:=f.GetRows(s,excelize.Options{RawCellValue:true});if e!=nil{return e};for h,r:=range rr{if h>24{break};c:=annexColumns(r);if c[0]<0||c[1]<0||c[2]<0{continue};for _,v:=range rr[h+1:]{add(val(v,c[0]),val(v,c[1]),val(v,c[2]))};break}};return nil}
+ read:=func(f *excelize.File)error{defer f.Close();return scanUserCodes(f,add)}
  for _,p:=range refs{if p==""{continue};if strings.EqualFold(filepath.Ext(p),".zip"){z,e:=zip.OpenReader(p);if e!=nil{return e};for _,entry:=range z.File{if e:=checkStop();e!=nil{return e};if !strings.EqualFold(filepath.Ext(entry.Name),".xlsx")&&!strings.EqualFold(filepath.Ext(entry.Name),".xlsm"){continue};rd,e:=entry.Open();if e!=nil{z.Close();return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{z.Close();return e};if e=read(f);e!=nil{z.Close();return e}};z.Close()}else{f,e:=excelize.OpenFile(p);if e!=nil{return e};if e=read(f);e!=nil{return e}}}
  missing:=map[string]bool{};filled:=0
- for i,d:=range rows{if d[2]!=""{continue};k:=d[0]+"|"+d[1];if len(codes[k])==1{for v:=range codes[k]{rows[i][2]=v;filled++}}else{missing[k]=true}}
+ for i,d:=range rows{if d[2]!=""{continue};k:=userKey(d[0],d[1]);if len(codes[k])==1{for v:=range codes[k]{rows[i][2]=v;filled++}}else{missing[k]=true}}
  keys:=make([]string,0,len(missing));for k:=range missing{keys=append(keys,k)};sort.Strings(keys);byUnit:=map[string][]string{};units:=[]string{};for _,k:=range keys{p:=strings.SplitN(k,"|",2);if _,ok:=byUnit[p[0]];!ok{units=append(units,p[0])};byUnit[p[0]]=append(byUnit[p[0]],p[1])};for _,u:=range units{log(fmt.Sprintf("ADVERTENCIA U%s: %d recorridos sin equivalencia: %s",u,len(byUnit[u]),strings.Join(byUnit[u],", ")))}
  log(fmt.Sprintf("Códigos recuperados: %d salidas; recorridos sin equivalencia: %d",filled,len(missing)));return nil
 }
@@ -180,4 +184,17 @@ func writeMulti(f *excelize.File,all []Departure,metas map[string]AnnexMeta,log 
   if e:=writeDepartureSheets(f,grouped[u],metas[u],true,false,"U"+u+"_",log);e!=nil{return fmt.Errorf("U%s: %w",u,e)}
  }
  return nil
+}
+
+func userIssues(rows []Departure) map[string]int {
+ counts:=map[string]int{};codes:=map[string]map[string]bool{};blank:=map[string]bool{}
+ for _,d:=range rows{k:=userKey(d[0],d[1]);counts[k]++;if d[2]==""{blank[k]=true}else{if codes[k]==nil{codes[k]=map[string]bool{}};codes[k][d[2]]=true}}
+ for k:=range counts{if !blank[k]&&len(codes[k])==1{delete(counts,k)}};return counts
+}
+func writeUserControl(f *excelize.File,rows []Departure)error{
+ issues:=userIssues(rows);if len(issues)==0{return nil};s:="Control códigos";if _,e:=f.NewSheet(s);e!=nil{return e}
+ if e:=f.SetSheetRow(s,"A1",&[]interface{}{"Unidad","Código TS","Salidas del servicio","Estado"});e!=nil{return e}
+ keys:=[]string{};for k:=range issues{keys=append(keys,k)};sort.Strings(keys)
+ for i,k:=range keys{p:=strings.SplitN(k,"|",2);if e:=f.SetSheetRow(s,fmt.Sprintf("A%d",i+2),&[]interface{}{p[0],p[1],issues[k],"Sin equivalencia única"});e!=nil{return e}}
+ return f.SetColWidth(s,"A","D",26)
 }
