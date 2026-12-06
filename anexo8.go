@@ -73,24 +73,29 @@ func processDepartures(input,dest string,convert bool,log func(string),reference
  if convert {if e:=resolveUsers(all,reference,log);e!=nil{return e}}
  sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})
  f:=excelize.NewFile();defer f.Close()
- if convert&&len(metas)>1 {if e:=writeMulti(f,all,metas);e!=nil{return e}} else {if e:=writeDepartures(f,all,meta,convert);e!=nil{return e}}
+ if convert&&len(metas)>1 {if e:=writeMulti(f,all,metas,log);e!=nil{return e}} else {if e:=writeDepartures(f,all,meta,convert);e!=nil{return e}}
  if e:=os.MkdirAll(filepath.Dir(dest),0755);e!=nil{return e};tmp,e:=os.CreateTemp(filepath.Dir(dest),"redts-*.xlsx");if e!=nil{return e};name:=tmp.Name();tmp.Close();defer os.Remove(name);if e=f.SaveAs(name);e!=nil{return e};if e=os.Rename(name,dest);e!=nil{return e};log(fmt.Sprintf("Total: %d salidas",len(all)));return nil
 }
 func writeDepartures(f *excelize.File,all []Departure,m AnnexMeta,convert bool)error{
+ return writeDepartureSheets(f,all,m,convert,true,"",nil)
+}
+func writeDepartureSheets(f *excelize.File,all []Departure,m AnnexMeta,convert,summary bool,prefix string,log func(string))error{
  var err error
  ck:=func(e error){if err==nil&&e!=nil{err=e}}
  put:=func(s string,c,r int,v interface{}){a,_:=excelize.CoordinatesToCellName(c,r);ck(f.SetCellValue(s,a,v))}
  style:=func(bg string,bold bool,num int)int{id,e:=f.NewStyle(&excelize.Style{Font:&excelize.Font{Family:"Arial",Size:10,Bold:bold},Fill:excelize.Fill{Type:"pattern",Pattern:1,Color:[]string{bg}},Alignment:&excelize.Alignment{Horizontal:"center",Vertical:"center"},Border:[]excelize.Border{{Type:"left",Color:"000000",Style:1},{Type:"right",Color:"000000",Style:1},{Type:"top",Color:"000000",Style:1},{Type:"bottom",Color:"000000",Style:1}},NumFmt:num});ck(e);return id}
  head:=style("D9E1F2",true,0);body:=style("FFFFFF",false,0);night:=style("E7E6E6",false,0);fmtTime:="hh:mm:ss";ts,e:=f.NewStyle(&excelize.Style{CustomNumFmt:&fmtTime,Alignment:&excelize.Alignment{Horizontal:"center"},Border:[]excelize.Border{{Type:"left",Color:"000000",Style:1},{Type:"right",Color:"000000",Style:1},{Type:"top",Color:"000000",Style:1},{Type:"bottom",Color:"000000",Style:1}}});ck(e)
+ if summary {
  ck(f.SetSheetName("Sheet1","Salidas"));s:="Salidas";put(s,1,1,"ANEXO-PO N° 8: ITINERARIOS");if convert{for i,v:=range []string{m.Unit,m.Year,m.From,m.To}{put(s,1,i+2,[]string{"UNIDAD DE SERVICIO","AÑO","FECHA INICIO","FECHA TÉRMINO"}[i]);put(s,4,i+2,v)}}
  for i,v:=range []string{"Unidad","Codigo TS","Codigo Usuario","Sentido","Tipo Dia","Hora Salida","MH","Periodo","Tipo Bus"}{put(s,i+1,7,v)}
  ck(f.SetCellStyle(s,"A7","I7",head));ck(f.SetColWidth(s,"A","I",19));ck(f.SetPanes(s,&excelize.Panes{Freeze:true,YSplit:7,TopLeftCell:"A8",ActivePane:"bottomLeft"}))
  for i,d:=range all{for j,v:=range d{put(s,j+1,i+8,v)}};ck(f.AutoFilter(s,fmt.Sprintf("A7:I%d",len(all)+7),nil))
+ }
  if !convert{return err}
- _,e=f.NewSheet("Capacidades");ck(e);put("Capacidades",3,1,"Tipo Bus");put("Capacidades",4,1,"Capacidad");for i,c:=range m.Capacities{put("Capacidades",3,i+2,c[0]);put("Capacidades",4,i+2,c[1])}
+ _,e=f.NewSheet(prefix+"Capacidades");ck(e);put(prefix+"Capacidades",3,1,"Tipo Bus");put(prefix+"Capacidades",4,1,"Capacidad");for i,c:=range m.Capacities{put(prefix+"Capacidades",3,i+2,c[0]);put(prefix+"Capacidades",4,i+2,c[1])}
  groups:=map[string][]Departure{};var keys []string
  for _,d:=range all{if _,ok:=groups[d[1]];!ok{keys=append(keys,d[1])};groups[d[1]]=append(groups[d[1]],d)}
- for _,key:=range keys{rows:=groups[key];s:=rows[0][2];if s==""{s="TS_"+key};if idx,_:=f.GetSheetIndex(s);idx>=0{s="TS_"+key};_,e=f.NewSheet(s);if e!=nil{return e};for i,v:=range []string{rows[0][0],key,rows[0][2],m.Year,m.From+" al "+m.To}{put(s,1,i+1,[]string{"UNIDAD DE NEGOCIO","CÓDIGO TS","CÓDIGO USUARIO","AÑO","VIGENCIA"}[i]);put(s,4,i+1,v)}
+ for _,key:=range keys{rows:=groups[key];s:=rows[0][2];if s==""{s="TS_"+key};s=prefix+s;if idx,_:=f.GetSheetIndex(s);idx>=0{s=prefix+"TS_"+key};if log!=nil{log("Generando "+s)};_,e=f.NewSheet(s);if e!=nil{return e};for i,v:=range []string{rows[0][0],key,rows[0][2],m.Year,m.From+" al "+m.To}{put(s,1,i+1,[]string{"UNIDAD DE NEGOCIO","CÓDIGO TS","CÓDIGO USUARIO","AÑO","VIGENCIA"}[i]);put(s,4,i+1,v)}
  put(s,1,6,"Hora de Salida");put(s,1,7,"Dia Tipo");put(s,1,8,"Servicio");put(s,1,9,"No Salida")
  var blocks [12][]Departure;max:=0
  for _,d:=range rows{b:=slot(d);blocks[b]=append(blocks[b],d);if len(blocks[b])>max{max=len(blocks[b])}}
@@ -110,25 +115,17 @@ func resolveUsers(rows []Departure, refs []string, log func(string))error{
  for _,p:=range refs{if p==""{continue};if strings.EqualFold(filepath.Ext(p),".zip"){z,e:=zip.OpenReader(p);if e!=nil{return e};for _,entry:=range z.File{if !strings.EqualFold(filepath.Ext(entry.Name),".xlsx"){continue};rd,e:=entry.Open();if e!=nil{z.Close();return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{z.Close();return e};if e=read(f);e!=nil{z.Close();return e}};z.Close()}else{f,e:=excelize.OpenFile(p);if e!=nil{return e};if e=read(f);e!=nil{return e}}}
  missing:=map[string]bool{};filled:=0
  for i,d:=range rows{if d[2]!=""{continue};k:=d[0]+"|"+d[1];if len(codes[k])==1{for v:=range codes[k]{rows[i][2]=v;filled++}}else{missing[k]=true}}
- for k:=range missing{log("ADVERTENCIA: Código Usuario sin equivalencia inequívoca: "+k)}
+ keys:=make([]string,0,len(missing));for k:=range missing{keys=append(keys,k)};sort.Strings(keys);byUnit:=map[string][]string{};units:=[]string{};for _,k:=range keys{p:=strings.SplitN(k,"|",2);if _,ok:=byUnit[p[0]];!ok{units=append(units,p[0])};byUnit[p[0]]=append(byUnit[p[0]],p[1])};for _,u:=range units{log(fmt.Sprintf("ADVERTENCIA U%s: %d recorridos sin equivalencia: %s",u,len(byUnit[u]),strings.Join(byUnit[u],", ")))}
  log(fmt.Sprintf("Códigos recuperados: %d salidas; recorridos sin equivalencia: %d",filled,len(missing)));return nil
 }
 
-func writeMulti(f *excelize.File,all []Departure,metas map[string]AnnexMeta)error{
+func writeMulti(f *excelize.File,all []Departure,metas map[string]AnnexMeta,log func(string))error{
  if e:=writeDepartures(f,all,AnnexMeta{},false);e!=nil{return e}
  units:=[]string{};for u:=range metas{units=append(units,u)};sort.Strings(units)
+ grouped:=map[string][]Departure{};for _,d:=range all{grouped[d[0]]=append(grouped[d[0]],d)}
  for _,u:=range units{
-  var rows []Departure;for _,d:=range all{if d[0]==u{rows=append(rows,d)}}
-  part:=excelize.NewFile()
-  if e:=writeDepartures(part,rows,metas[u],true);e!=nil{part.Close();return e}
-  for _,s:=range part.GetSheetList(){
-   if s=="Salidas"{continue}
-   name:="U"+u+"_"+s
-   if _,e:=f.NewSheet(name);e!=nil{part.Close();return e}
-   rr,e:=part.GetRows(s,excelize.Options{RawCellValue:true});if e!=nil{part.Close();return e}
-   for i,r:=range rr{for j,v:=range r{if v==""{continue};a,_:=excelize.CoordinatesToCellName(j+1,i+1);var value interface{}=v;if s!="Capacidades"&&i>=9&&j%2==1{if n,e:=strconv.ParseFloat(v,64);e==nil{value=n}};if e=f.SetCellValue(name,a,value);e!=nil{part.Close();return e};old,_:=part.GetCellStyle(s,a);if old!=0{st,e:=part.GetStyle(old);if e!=nil{part.Close();return e};id,e:=f.NewStyle(st);if e!=nil{part.Close();return e};if e=f.SetCellStyle(name,a,a,id);e!=nil{part.Close();return e}}}}
-   merges,e:=part.GetMergeCells(s);if e!=nil{part.Close();return e};for _,m:=range merges{if e=f.MergeCell(name,m.GetStartAxis(),m.GetEndAxis());e!=nil{part.Close();return e}}
-   for j:=1;j<=25;j++{col,_:=excelize.ColumnNumberToName(j);w,_:=part.GetColWidth(s,col);if e=f.SetColWidth(name,col,col,w);e!=nil{part.Close();return e}}
-  };part.Close()
- };return nil
+  log(fmt.Sprintf("Generando U%s: %d salidas",u,len(grouped[u])))
+  if e:=writeDepartureSheets(f,grouped[u],metas[u],true,false,"U"+u+"_",log);e!=nil{return fmt.Errorf("U%s: %w",u,e)}
+ }
+ return nil
 }
