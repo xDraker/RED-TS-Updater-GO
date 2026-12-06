@@ -49,6 +49,7 @@ func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,err
    if convert {if cols[0]<0||cols[1]<0||cols[3]<0||cols[4]<0||cols[5]<0||cols[6]<0{continue}} else {if !strings.EqualFold(val(r,5),"Hora Salida")||!strings.EqualFold(val(r,3),"Sentido"){continue}}
    meta.Unit,_=f.GetCellValue(s,"D2");meta.Year,_=f.GetCellValue(s,"D3");meta.From,_=f.GetCellValue(s,"D4");meta.To,_=f.GetCellValue(s,"D5")
    if convert {if caps,e:=f.GetRows("Diccionario");e==nil {for i,c:=range caps {if headerKey(val(c,1))!="tipologia"||headerKey(val(c,2))!="capacidad"{continue};for _,v:=range caps[i+1:]{n,e:=strconv.Atoi(val(v,2));if e!=nil||n<=0||val(v,1)==""{break};meta.Capacities=append(meta.Capacities,[]string{val(v,1),val(v,2)})};break}}}
+   if !convert {if caps,e:=f.GetRows("Capacidades");e==nil{for _,v:=range caps{n,e:=strconv.Atoi(val(v,3));if e==nil&&n>0&&val(v,2)!=""{meta.Capacities=append(meta.Capacities,[]string{val(v,2),val(v,3)})}}}}
    var out []Departure;excluded:=0
    for j,r:=range rr[h+1:] {if val(r,0)==""{continue};var d Departure
     if convert {if strings.EqualFold(val(r,cols[3]),"FS"){excluded++;continue};d=Departure{val(r,cols[0]),val(r,cols[1]),val(r,cols[2]),val(r,cols[3]),val(r,cols[4]),val(r,cols[5]),"","",val(r,cols[6])}} else {for k:=range d{d[k]=val(r,k)}}
@@ -70,13 +71,12 @@ func processDepartures(input,dest string,convert bool,log func(string),reference
 func processDepartureOutput(input,dest string,convert bool,output int,overwrite bool,log func(string),reference ...string)error{
  a,_:=filepath.Abs(input);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al origen")}
  var all []Departure;var meta AnnexMeta; metas:=map[string]AnnexMeta{}
- read:=func(f *excelize.File,name string)error{defer f.Close();r,m,x,e:=readDepartures(f,convert);if e!=nil{return fmt.Errorf("%s: %w",name,e)};if convert {if m.Unit==""{m.Unit=r[0][0]};for _,d:=range r{if d[0]!=m.Unit{return fmt.Errorf("unidad inconsistente: %s",name)}};if _,ok:=metas[m.Unit];ok{return fmt.Errorf("unidad repetida en ZIP: %s",m.Unit)};metas[m.Unit]=m};meta=m;all=append(all,r...);log(fmt.Sprintf("%s: %d salidas, %d FS excluidos",name,len(r),x));return nil}
+ read:=func(f *excelize.File,name string)error{defer f.Close();r,m,x,e:=readDepartures(f,convert);if e!=nil{return fmt.Errorf("%s: %w",name,e)};if !convert {if m.Unit==""{m.Unit=r[0][0]};for _,d:=range r{if d[0]!=m.Unit{return fmt.Errorf("Anexo 8 multiunidad: use archivos independientes como entrada: %s",name)}}};if true {if m.Unit==""{m.Unit=r[0][0]};for _,d:=range r{if d[0]!=m.Unit{return fmt.Errorf("unidad inconsistente: %s",name)}};if _,ok:=metas[m.Unit];ok{return fmt.Errorf("unidad repetida en ZIP: %s",m.Unit)};metas[m.Unit]=m};meta=m;all=append(all,r...);log(fmt.Sprintf("%s: %d salidas, %d FS excluidos",name,len(r),x));return nil}
  if strings.EqualFold(filepath.Ext(input),".zip"){z,e:=zip.OpenReader(input);if e!=nil{return e};defer z.Close();for _,entry:=range z.File{ext:=strings.ToLower(filepath.Ext(entry.Name));if ext!=".xlsx"&&ext!=".xlsm"{continue};if strings.HasPrefix(filepath.Base(entry.Name),"~$"){continue};rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return e};if e=read(f,entry.Name);e!=nil{return e}}}else{f,e:=excelize.OpenFile(input);if e!=nil{return e};if e=read(f,input);e!=nil{return e}}
  if len(all)==0{return fmt.Errorf("sin anexos válidos")}
  if convert {if e:=resolveUsers(all,reference,log);e!=nil{return e}}
  sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})
- if !convert{output=0}
- return saveDepartureOutputs(all,meta,metas,dest,convert,output,overwrite,log)
+ return saveDepartureOutputs(all,meta,metas,dest,true,output,overwrite,log)
 }
 func saveDepartureOutputs(all []Departure,meta AnnexMeta,metas map[string]AnnexMeta,dest string,convert bool,output int,overwrite bool,log func(string))error{
  type job struct{path string;rows []Departure;meta AnnexMeta;multi bool}
