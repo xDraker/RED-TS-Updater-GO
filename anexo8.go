@@ -40,6 +40,13 @@ func annexColumns(r []string) [7]int {
  }}
  return c
 }
+func readCapacityTable(rr [][]string) [][]string {
+ for i,r:=range rr {bus,cap:=-1,-1;for j,v:=range r{switch headerKey(v){case "tipobus","tipodebus","tipologia":bus=j;case "capacidad","capacidadbus","capacidaddebus":cap=j}}
+ if bus<0||cap<0{continue};var out [][]string
+ for _,v:=range rr[i+1:]{n,e:=strconv.ParseFloat(val(v,cap),64);if e==nil&&n>0&&n<=10000&&n==math.Trunc(n)&&val(v,bus)!=""{out=append(out,[]string{val(v,bus),strconv.Itoa(int(n))})}}
+ if len(out)>0{return out}
+ };return nil
+}
 func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,error){
  var meta AnnexMeta
  for _,s:=range f.GetSheetList(){
@@ -49,7 +56,7 @@ func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,err
    if convert {if cols[0]<0||cols[1]<0||cols[3]<0||cols[4]<0||cols[5]<0||cols[6]<0{continue}} else {if !strings.EqualFold(val(r,5),"Hora Salida")||!strings.EqualFold(val(r,3),"Sentido"){continue}}
    meta.Unit,_=f.GetCellValue(s,"D2");meta.Year,_=f.GetCellValue(s,"D3");meta.From,_=f.GetCellValue(s,"D4");meta.To,_=f.GetCellValue(s,"D5")
    if convert {if caps,e:=f.GetRows("Diccionario");e==nil {for i,c:=range caps {if headerKey(val(c,1))!="tipologia"||headerKey(val(c,2))!="capacidad"{continue};for _,v:=range caps[i+1:]{n,e:=strconv.Atoi(val(v,2));if e!=nil||n<=0||val(v,1)==""{break};meta.Capacities=append(meta.Capacities,[]string{val(v,1),val(v,2)})};break}}}
-   if !convert {if caps,e:=f.GetRows("Capacidades");e==nil{for _,v:=range caps{n,e:=strconv.Atoi(val(v,3));if e==nil&&n>0&&val(v,2)!=""{meta.Capacities=append(meta.Capacities,[]string{val(v,2),val(v,3)})}}}}
+   if !convert {for _,name:=range f.GetSheetList(){if headerKey(name)!="capacidades"&&headerKey(name)!="capacidad"&&headerKey(name)!=headerKey("U"+meta.Unit+"_Capacidades"){continue};if caps,e:=f.GetRows(name);e==nil{meta.Capacities=readCapacityTable(caps);if len(meta.Capacities)>0{break}}}}
    var out []Departure;excluded:=0
    for j,r:=range rr[h+1:] {if e:=checkStop();e!=nil{return nil,meta,excluded,e};if val(r,0)==""{continue};var d Departure
     if convert {if strings.EqualFold(val(r,cols[3]),"FS"){excluded++;continue};d=Departure{val(r,cols[0]),val(r,cols[1]),val(r,cols[2]),val(r,cols[3]),val(r,cols[4]),val(r,cols[5]),"","",val(r,cols[6])}} else {for k:=range d{d[k]=val(r,k)}}
@@ -79,7 +86,7 @@ func processDepartureOutput(input,dest string,convert bool,output int,overwrite 
   um:=m;um.Unit=u
   if convert{if len(grouped)!=1||(m.Unit!=""&&m.Unit!=u){return fmt.Errorf("unidad inconsistente: %s",name)}}else if len(grouped)>1{
    um=AnnexMeta{Unit:u};caps,e:=f.GetRows("U"+u+"_Capacidades");if e!=nil{return fmt.Errorf("U%s: faltan capacidades en %s",u,name)}
-   for _,v:=range caps{n,e:=strconv.Atoi(val(v,3));if e==nil&&n>0&&val(v,2)!=""{um.Capacities=append(um.Capacities,[]string{val(v,2),val(v,3)})}}
+   um.Capacities=readCapacityTable(caps)
    for _,s:=range f.GetSheetList(){if !strings.HasPrefix(s,"U"+u+"_")||s=="U"+u+"_Capacidades"{continue};um.Year,_=f.GetCellValue(s,"D4");vig,_:=f.GetCellValue(s,"D5");p:=strings.SplitN(vig," al ",2);if len(p)==2{um.From=p[0];um.To=p[1]};break}
   }
   if len(um.Capacities)==0{return fmt.Errorf("U%s: capacidades no encontradas en %s",u,name)}
