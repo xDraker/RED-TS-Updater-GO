@@ -230,15 +230,21 @@ func main() {
 	inst, _, _ := kernel.NewProc("GetModuleHandleW").Call(0)
 	cursor, _, _ := user.NewProc("LoadCursorW").Call(0, 32512)
 	cls := ptr("REDTSUpdaterV2")
-	c := wc{Proc: syscall.NewCallback(wnd), Instance: inst, Cursor: cursor, Background: 6, Class: cls}
+	appIcon, _, _ := user.NewProc("LoadIconW").Call(inst, 1)
+	c := wc{Icon: appIcon, Proc: syscall.NewCallback(wnd), Instance: inst, Cursor: cursor, Background: 6, Class: cls}
 	v, _, e := user.NewProc("RegisterClassW").Call(uintptr(unsafe.Pointer(&c)))
 	if v == 0 {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.2.4"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.2.5"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
 	if window == 0 {
 		return
+	}
+	if appIcon != 0 {
+		sendIcon := user.NewProc("SendMessageW")
+		sendIcon.Call(window, 0x0080, 0, appIcon)
+		sendIcon.Call(window, 0x0080, 1, appIcon)
 	}
 	for i,n:=range []string{"Anexo 1","Anexo 8","Anexo 4 → 8"} {tabs[i]=control("BUTTON",n,0x1003,20+i*265,15,260,32,201+i)}
 	for i, label := range []string{"1. Excel base vigente", "2. ZIP con Anexos N°1", "3. Archivo Excel de salida"} {
