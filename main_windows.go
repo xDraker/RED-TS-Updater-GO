@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+ "context"
+ "errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -25,6 +27,7 @@ var fields [3]uintptr
 var buttons [4]uintptr
 var logBox, window uintptr
 var busy bool
+var stopButton uintptr
 var outputMode=1
 var outputButtons [3]uintptr
 func updateOutput(){
@@ -125,6 +128,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 	case 0x111:
 		id := int(w & 0xffff)
 		if busy {
+            if id==105 {stopRequested.Store(true);enable.Call(stopButton,0);appendLog("Cancelación solicitada; esperando punto seguro...")}
 			return 0
 		}
 		if id>=301&&id<=303&&mode!=0{outputMode=id-301;set(fields[2],"");updateOutput();return 0}
@@ -149,7 +153,9 @@ func wnd(h, m, w, l uintptr) uintptr {
             if mode!=0 {overwrite=msg("¿Autoriza reemplazar archivos de salida existentes? Si responde No, se detendrá si existe alguno.",0x24)==6} else if _, e := os.Stat(c); e == nil && msg("¿Reemplazar el archivo de salida?", 0x24) != 6 {
 				return 0
 			}
-			busy = true
+			stopRequested.Store(false)
+            busy = true
+            enable.Call(stopButton,1)
 			for _, v := range append(buttons[:],tabs[:]...) {
 				enable.Call(v, 0)
 			}
@@ -157,7 +163,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			go func() {
 				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else {e=processDepartureOutput(a,c,mode==2,outputMode,overwrite,logger,b)}
 				s := "Actualización completada: " + c
-				if e != nil {
+				if errors.Is(e,context.Canceled){s="Proceso cancelado. Los archivos ya guardados se conservan."}else if e != nil {
 					s = "ERROR: " + e.Error()
 				}
 				folder:=filepath.Dir(c);if mode!=0&&outputMode==1{folder=c}
@@ -180,6 +186,7 @@ func wnd(h, m, w, l uintptr) uintptr {
         s:=result.message
 		appendLog(s)
 		busy = false
+        enable.Call(stopButton,0)
 		for _, v := range append(buttons[:],tabs[:]...) {
 			enable.Call(v, 1)
 		}
@@ -229,7 +236,7 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.2.0"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.2.1"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}
@@ -241,8 +248,9 @@ func main() {
 		buttons[i] = control("BUTTON", "Examinar...", 0, 680, y+24, 130, 28, 101+i)
 	}
 	for i,n:=range []string{"Consolidado","Por unidad","Ambos"}{outputButtons[i]=control("BUTTON",n,0x1003,20+i*265,290,260,30,301+i)}
- buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 335, 790, 45, 104)
-	control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 395, 790, 22, 0)
+ buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 335, 525, 45, 104)
+	stopButton=control("BUTTON","DETENER PROCESO",0,555,335,255,45,105);enable.Call(stopButton,0)
+ control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 395, 790, 22, 0)
 	logBox = control("EDIT", "", 0x800000|0x200000|0x804|0x40, 20, 420, 790, 210, 0)
 	switchMode(0)
 	user.NewProc("ShowWindow").Call(window, 5)
