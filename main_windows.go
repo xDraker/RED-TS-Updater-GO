@@ -220,7 +220,7 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.6"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.7"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}
