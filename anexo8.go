@@ -120,27 +120,27 @@ func writeDepartureSheets(f *excelize.File,all []Departure,m AnnexMeta,convert,s
  var err error
  ck:=func(e error){if err==nil&&e!=nil{err=e}}
  put:=func(s string,c,r int,v interface{}){a,_:=excelize.CoordinatesToCellName(c,r);ck(f.SetCellValue(s,a,v))}
- style:=func(bg string,bold bool,num int)int{id,e:=f.NewStyle(&excelize.Style{Font:&excelize.Font{Family:"Arial",Size:10,Bold:bold},Fill:excelize.Fill{Type:"pattern",Pattern:1,Color:[]string{bg}},Alignment:&excelize.Alignment{Horizontal:"center",Vertical:"center"},Border:[]excelize.Border{{Type:"left",Color:"000000",Style:1},{Type:"right",Color:"000000",Style:1},{Type:"top",Color:"000000",Style:1},{Type:"bottom",Color:"000000",Style:1}},NumFmt:num});ck(e);return id}
- head:=style("D9E1F2",true,0);body:=style("FFFFFF",false,0);night:=style("E7E6E6",false,0);fmtTime:="hh:mm:ss";ts,e:=f.NewStyle(&excelize.Style{CustomNumFmt:&fmtTime,Alignment:&excelize.Alignment{Horizontal:"center"},Border:[]excelize.Border{{Type:"left",Color:"000000",Style:1},{Type:"right",Color:"000000",Style:1},{Type:"top",Color:"000000",Style:1},{Type:"bottom",Color:"000000",Style:1}}});ck(e)
+ style:=func(bg string,bold bool,num int)int{id,e:=f.NewStyle(&excelize.Style{Font:&excelize.Font{Family:"Arial",Size:10,Bold:bold,Color:func()string{if bg=="C00000"{return "FFFFFF"};return "000000"}()},Fill:excelize.Fill{Type:"pattern",Pattern:1,Color:[]string{bg}},Alignment:&excelize.Alignment{Horizontal:"center",Vertical:"center"},Border:[]excelize.Border{{Type:"left",Color:"000000",Style:1},{Type:"right",Color:"000000",Style:1},{Type:"top",Color:"000000",Style:1},{Type:"bottom",Color:"000000",Style:1}},NumFmt:num});ck(e);return id}
+ head:=style("C00000",false,0);body:=style("FFFFFF",false,0);night:=body;green:=style("92D050",false,0);fmtTime:="hh:mm:ss";ts,e:=f.NewStyle(&excelize.Style{CustomNumFmt:&fmtTime,Alignment:&excelize.Alignment{Horizontal:"center"},Border:[]excelize.Border{{Type:"left",Color:"000000",Style:1},{Type:"right",Color:"000000",Style:1},{Type:"top",Color:"000000",Style:1},{Type:"bottom",Color:"000000",Style:1}}});ck(e)
  if summary {
  if len(all)>1048569{return fmt.Errorf("Salidas supera el límite de filas Excel")}
  if e:=f.SetSheetName("Sheet1","Salidas");e!=nil{return e}
  s:="Salidas";sw,e:=f.NewStreamWriter(s);if e!=nil{return e}
  if e=sw.SetColWidth(1,9,19);e!=nil{return e}
  if e=sw.SetPanes(&excelize.Panes{Freeze:true,YSplit:7,TopLeftCell:"A8",ActivePane:"bottomLeft"});e!=nil{return e}
- if e=sw.SetRow("A1",[]interface{}{"ANEXO-PO N° 8: ITINERARIOS"});e!=nil{return e}
- if convert{for i,v:=range []string{m.Unit,m.Year,m.From,m.To}{if e=sw.SetRow(fmt.Sprintf("A%d",i+2),[]interface{}{[]string{"UNIDAD DE SERVICIO","AÑO","FECHA INICIO","FECHA TÉRMINO"}[i],nil,nil,v});e!=nil{return e}}}
+ if e=sw.SetRow("A1",[]interface{}{excelize.Cell{StyleID:head,Value:"ANEXO-PO N° 8: ITINERARIOS"}});e!=nil{return e}
+ if convert{for i,v:=range []string{m.Unit,m.Year,m.From,m.To}{if e=sw.SetRow(fmt.Sprintf("A%d",i+2),[]interface{}{excelize.Cell{StyleID:head,Value:[]string{"UNIDAD DE SERVICIO","AÑO","FECHA INICIO","FECHA TÉRMINO"}[i]},excelize.Cell{StyleID:head},excelize.Cell{StyleID:head},excelize.Cell{StyleID:func()int{if i==2{return green};return body}(),Value:v}});e!=nil{return e}}}
  headers:=[]interface{}{};for _,v:=range []string{"Unidad","Codigo TS","Codigo Usuario","Sentido","Tipo Dia","Hora Salida","MH","Periodo","Tipo Bus"}{headers=append(headers,excelize.Cell{StyleID:head,Value:v})}
  if e=sw.SetRow("A7",headers);e!=nil{return e}
  for i,d:=range all{values:=make([]interface{},9);for j,v:=range d{values[j]=v};t,e:=time.Parse("15:04:05",d[5]);if e!=nil{return e};values[5]=excelize.Cell{StyleID:ts,Value:float64(t.Hour()*3600+t.Minute()*60+t.Second())/86400};if e=sw.SetRow(fmt.Sprintf("A%d",i+8),values);e!=nil{return e}}
  if e=sw.Flush();e!=nil{return e}
  }
  if !convert{return err}
- _,e=f.NewSheet(prefix+"Capacidades");ck(e);put(prefix+"Capacidades",3,1,"Tipo Bus");put(prefix+"Capacidades",4,1,"Capacidad");for i,c:=range m.Capacities{put(prefix+"Capacidades",3,i+2,c[0]);n,e:=strconv.Atoi(c[1]);if e!=nil{return e};put(prefix+"Capacidades",4,i+2,n)}
+ _,e=f.NewSheet(prefix+"Capacidades");ck(e);put(prefix+"Capacidades",3,1,"Tipo Bus");put(prefix+"Capacidades",4,1,"Capacidad");ck(f.SetCellStyle(prefix+"Capacidades","C1","D1",head));ck(f.SetColWidth(prefix+"Capacidades","C","D",18));for i,c:=range m.Capacities{put(prefix+"Capacidades",3,i+2,c[0]);n,e:=strconv.Atoi(c[1]);if e!=nil{return e};put(prefix+"Capacidades",4,i+2,n);ck(f.SetCellStyle(prefix+"Capacidades",fmt.Sprintf("C%d",i+2),fmt.Sprintf("D%d",i+2),body))}
  groups:=map[string][]Departure{};var keys []string
  for _,d:=range all{if _,ok:=groups[d[1]];!ok{keys=append(keys,d[1])};groups[d[1]]=append(groups[d[1]],d)}
  for _,key:=range keys{rows:=groups[key];users:=map[string]bool{};for _,d:=range rows{if d[2]!=""{users[d[2]]=true}};s:="";if len(users)==1{for v:=range users{s=v}};if s==""{s="TS_"+key};s=prefix+s;if idx,_:=f.GetSheetIndex(s);idx>=0{s=prefix+"TS_"+key};if log!=nil{log("Generando "+s)};_,e=f.NewSheet(s);if e!=nil{return e};for i,v:=range []string{rows[0][0],key,func()string{if len(users)==1{for v:=range users{return v}};return ""}(),m.Year,m.From+" al "+m.To}{put(s,1,i+1,[]string{"UNIDAD DE NEGOCIO","CÓDIGO TS","CÓDIGO USUARIO","AÑO","VIGENCIA"}[i]);put(s,4,i+1,v)}
- put(s,1,6,"Hora de Salida");put(s,1,7,"Dia Tipo");put(s,1,8,"Servicio");put(s,1,9,"No Salida")
+ ck(f.SetCellStyle(s,"D5","F5",green));ck(f.MergeCell(s,"D5","F5"));put(s,1,6,"Hora de Salida");put(s,1,7,"Dia Tipo");put(s,1,8,"Servicio");put(s,1,9,"No Salida")
  var blocks [12][]Departure;max:=0
  for _,d:=range rows{b:=slot(d);blocks[b]=append(blocks[b],d);if len(blocks[b])>max{max=len(blocks[b])}}
  for b:=0;b<6;b++{c:=2+b*4;put(s,c,7,[]string{"Laboral","Sábado","Domingo y Festivos"}[b/2]);put(s,c,8,[]string{"Diurno","Nocturno"}[b%2]);for r:=7;r<=8;r++{a,_:=excelize.CoordinatesToCellName(c,r);z,_:=excelize.CoordinatesToCellName(c+3,r);ck(f.MergeCell(s,a,z))};for j,v:=range []string{"IDA","TB","RET","TB"}{put(s,c+j,9,v)}}
