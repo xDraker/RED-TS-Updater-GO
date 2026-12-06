@@ -44,7 +44,13 @@ func switchMode(n int) {
  for i,v:=range tabs {state:=uintptr(0);if i==n{state=1};send.Call(v,0xF1,state,0)}
  set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8"}[n]);set(logBox,"");updateOutput()
 }
-var results = make(chan string, 1)
+type processResult struct { message, folder string; ok bool }
+var results = make(chan processResult, 1)
+func openOutputFolder(folder string) error {
+ p,e:=filepath.Abs(folder);if e!=nil{return e};st,e:=os.Stat(p);if e!=nil{return e};if !st.IsDir(){return fmt.Errorf("no es una carpeta: %s",p)}
+ verb,_:=syscall.UTF16PtrFromString("open");target,e:=syscall.UTF16PtrFromString(p);if e!=nil{return e}
+ v,_,_:=syscall.NewLazyDLL("shell32.dll").NewProc("ShellExecuteW").Call(window,uintptr(unsafe.Pointer(verb)),uintptr(unsafe.Pointer(target)),0,0,1);runtime.KeepAlive(verb);runtime.KeepAlive(target);if v<=32{return fmt.Errorf("Explorador: código %d",v)};return nil
+}
 var logs = make(chan string, 1024)
 
 func ptr(s string) uintptr { p, _ := syscall.UTF16PtrFromString(s); return uintptr(unsafe.Pointer(p)) }
@@ -154,7 +160,8 @@ func wnd(h, m, w, l uintptr) uintptr {
 				if e != nil {
 					s = "ERROR: " + e.Error()
 				}
-				results <- s
+				folder:=filepath.Dir(c);if mode!=0&&outputMode==1{folder=c}
+                results <- processResult{message:s,folder:folder,ok:e==nil}
 				post.Call(h, 0x8002, 0, 0)
 			}()
 			return 0
@@ -169,7 +176,8 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 		}
 	case 0x8002:
-		s := <-results
+		result := <-results
+        s:=result.message
 		appendLog(s)
 		busy = false
 		for _, v := range append(buttons[:],tabs[:]...) {
@@ -180,6 +188,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			flags = 0x10
 		}
 		msg(s, flags)
+        if result.ok {if e:=openOutputFolder(result.folder);e!=nil{appendLog("ADVERTENCIA: archivos guardados, no se pudo abrir la carpeta: "+e.Error());msg("Archivos guardados. No se pudo abrir la carpeta: "+result.folder,0x30)}}
 		return 0
 	case 0x10:
 		if busy {
@@ -220,7 +229,7 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.8"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.1.9"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}
