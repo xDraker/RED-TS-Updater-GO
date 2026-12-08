@@ -151,13 +151,13 @@ func processPO(source,reference,dest string,output int,overwrite bool,log func(s
 		if filter4 && u!="" && poExpected(u)!=4{return nil}
 		if filter4 && a==8{return nil}
 		if u!=""{seen[u]=true}
-		if a!=1&&a!=4&&a!=8{return nil}
+		if a!=1&&a!=3&&a!=4&&a!=8{return nil}
 		if (a==4||a==8)&&u==""{return fmt.Errorf("no se pudo identificar unidad de %s",name)}
-		if a!=1&&a!=poExpected(u){log("Omitido (anexo no aplicable): "+name);return nil}
+		if a!=1&&a!=3&&a!=poExpected(u){log("Omitido (anexo no aplicable): "+name);return nil}
 		if entry.UncompressedSize64>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
 		rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return fmt.Errorf("%s: %w",name,e)};defer f.Close()
 		if e=scanUserCodes(f,func(u,t,v string){embedded=append(embedded,Departure{u,t,v})});e!=nil{return fmt.Errorf("%s: %w",name,e)}
-		if a==1{return nil}
+		if a==1||a==3{return nil}
 		if _,ok:=metas[u];ok{return fmt.Errorf("U%s: más de un anexo %d; no se puede decidir cuál usar",u,a)}
 		r,m,x,e:=readDepartures(f,a==4);if e!=nil{return fmt.Errorf("%s: %w",name,e)}
 		for i:=range r{if poNumber(r[i][0])!=u{return fmt.Errorf("%s: unidad de fila %q no coincide con U%s",name,r[i][0],u)};r[i][0]=u}
