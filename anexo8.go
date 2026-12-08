@@ -172,7 +172,14 @@ func resolveUsers(rows []Departure, refs []string, log func(string))error{
  add:=func(u,ts,user string){if u==""||ts==""||user==""{return};k:=userKey(u,ts);if codes[k]==nil{codes[k]=map[string]bool{}};codes[k][user]=true}
  for _,d:=range rows{add(d[0],d[1],d[2])}
  read:=func(f *excelize.File)error{defer f.Close();return scanUserCodes(f,add)}
- for _,p:=range refs{if p==""{continue};if strings.EqualFold(filepath.Ext(p),".zip"){z,e:=zip.OpenReader(p);if e!=nil{return e};for _,entry:=range z.File{if e:=checkStop();e!=nil{return e};if !strings.EqualFold(filepath.Ext(entry.Name),".xlsx")&&!strings.EqualFold(filepath.Ext(entry.Name),".xlsm"){continue};rd,e:=entry.Open();if e!=nil{z.Close();return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{z.Close();return e};if e=read(f);e!=nil{z.Close();return e}};z.Close()}else{f,e:=excelize.OpenFile(p);if e!=nil{return e};if e=read(f);e!=nil{return e}}}
+ for _,p:=range refs{if p==""{continue};if strings.EqualFold(filepath.Ext(p),".zip"){
+ dir,e:=os.MkdirTemp("","redts-ref-*");if e!=nil{return e}
+ budget:=poMaxBytes
+ e=poWalk(p,"",dir,0,&budget,func(entry *zip.File,name string)error{
+ if entry.UncompressedSize64>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
+ rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return e};return read(f)
+ });os.RemoveAll(dir);if e!=nil{return e}
+ }else{f,e:=excelize.OpenFile(p);if e!=nil{return e};if e=read(f);e!=nil{return e}}}
  missing:=map[string]bool{};filled:=0
  for i,d:=range rows{if d[2]!=""{continue};k:=userKey(d[0],d[1]);if len(codes[k])==1{for v:=range codes[k]{rows[i][2]=v;filled++}}else{missing[k]=true}}
  keys:=make([]string,0,len(missing));for k:=range missing{keys=append(keys,k)};sort.Strings(keys);byUnit:=map[string][]string{};units:=[]string{};for _,k:=range keys{p:=strings.SplitN(k,"|",2);if _,ok:=byUnit[p[0]];!ok{units=append(units,p[0])};byUnit[p[0]]=append(byUnit[p[0]],p[1])};for _,u:=range units{log(fmt.Sprintf("ADVERTENCIA U%s: %d recorridos sin equivalencia: %s",u,len(byUnit[u]),strings.Join(byUnit[u],", ")))}
