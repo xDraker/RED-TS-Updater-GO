@@ -30,7 +30,7 @@ func headerKey(s string) string {
 func annexColumns(r []string) [7]int {
  c:=[7]int{-1,-1,-1,-1,-1,-1,-1}
  for i,v:=range r {switch headerKey(v){
- case "unidad","unidadservicio","unidaddeservicio","unidadnegocio","unidaddenegocio","us":c[0]=i
+ case "unidad","unidadservicio","unidaddeservicio","unidaddeservicios","unidadservicios","unidadnegocio","unidaddenegocio","us":c[0]=i
  case "codigots","codts","serviciots","codigoserviciots","codigotsservicio":c[1]=i
  case "serviciousuario","codigousuario","codigousuarioservicio","codigodeserviciousuario","codigoserviciousuario":c[2]=i
  case "sentido":c[3]=i
@@ -80,7 +80,7 @@ func processDepartureOutput(input,dest string,convert bool,output int,overwrite 
  var all []Departure;var embedded []Departure;var meta AnnexMeta; metas:=map[string]AnnexMeta{}
  read:=func(f *excelize.File,name string)error{
  defer f.Close();r,m,x,e:=readDepartures(f,convert);if e!=nil{return fmt.Errorf("%s: %w",name,e)}
- if !convert {if e:=scanUserCodes(f,func(u,t,v string){embedded=append(embedded,Departure{u,t,v})});e!=nil{return e}}
+ {if e:=scanUserCodes(f,func(u,t,v string){embedded=append(embedded,Departure{u,t,v})});e!=nil{return e}}
  grouped:=map[string][]Departure{};for _,d:=range r{grouped[d[0]]=append(grouped[d[0]],d)}
  for u,rows:=range grouped{
   if _,ok:=metas[u];ok{return fmt.Errorf("unidad repetida U%s en %s; evite mezclar anexos de la misma unidad",u,name)}
