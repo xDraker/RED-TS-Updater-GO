@@ -10,7 +10,8 @@ import (
  "time"
  "github.com/xuri/excelize/v2"
 )
-func processPO1(source,dest string,log func(string))error{
+func updatePO1(base,dest string,log func(string))error{return processPO1("",dest,log,base)}
+func processPO1(source,dest string,log func(string),bases ...string)error{
  dir,e:=os.MkdirTemp("","redts-po1-*");if e!=nil{return e};defer os.RemoveAll(dir)
  archive:=source
  if source==""||strings.HasPrefix(strings.ToLower(source),"https://"){archive,e=poDownload(source,dir,log);if e!=nil{return e}}
@@ -29,6 +30,18 @@ func processPO1(source,dest string,log func(string))error{
  for u:=range seen{if !found[u]{return fmt.Errorf("falta Anexo 1 de U%s",u)}}
  if _,e=index(rows);e!=nil{return e}
  sort.SliceStable(rows,func(i,j int)bool{a,_:=strconv.Atoi(rows[i][0]);b,_:=strconv.Atoi(rows[j][0]);if a!=b{return a<b};return rows[i].key()<rows[j].key()})
+ if len(bases)>0{
+ base:=bases[0];a,_:=filepath.Abs(base);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("la salida no puede sobrescribir el Excel base")}
+ f,e:=excelize.OpenFile(base);if e!=nil{return e};defer f.Close();sheet:=f.GetSheetList()[0]
+ old,e:=readRows(f,sheet,3,false);if e!=nil{return e}
+ for _,r:=range old{if !found[poNumber(r[0])]{rows=append(rows,r)}}
+ sort.SliceStable(rows,func(i,j int)bool{a,_:=strconv.Atoi(rows[i][0]);b,_:=strconv.Atoi(rows[j][0]);if a!=b{return a<b};return rows[i].key()<rows[j].key()})
+ changes,e:=compare(old,rows);if e!=nil{return e}
+ if e=writeOutput(f,sheet,old,rows,sources,changes);e!=nil{return e}
+ if e=os.MkdirAll(filepath.Dir(dest),0755);e!=nil{return e}
+ tmp,e:=os.CreateTemp(filepath.Dir(dest),"redts-*.xlsx");if e!=nil{return e};p:=tmp.Name();tmp.Close();defer os.Remove(p)
+ if e=f.SaveAs(p);e!=nil{return e};if e=checkStop();e!=nil{return e};return os.Rename(p,dest)
+ }
  f:=excelize.NewFile();defer f.Close();s:="Horarios RED-Transantiago";if e=f.SetSheetName("Sheet1",s);e!=nil{return e}
  if e=f.SetSheetRow(s,"A2",&[]string{"Unidad de Servicio","Código Usuario Servicio","Sentido","Tipo Día","Tramo Horario","Hora Inicio Servicio","Hora Término Servicio"});e!=nil{return e}
  if e=writeOutput(f,s,nil,rows,sources,nil);e!=nil{return e}
