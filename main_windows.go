@@ -29,10 +29,15 @@ var logBox, window uintptr
 var busy bool
 var stopButton uintptr
 var outputMode=1
+var zipButton uintptr
+var zipEnabled=true
+func wantsZip()bool{return mode!=0&&outputMode!=0&&zipEnabled}
+func outputExt()string{if wantsZip(){return ".zip"};return ".xlsx"}
 var outputButtons [3]uintptr
 func updateOutput(){
  for i,v:=range outputButtons{show:=uintptr(0);if mode!=0{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if i==outputMode{state=1};send.Call(v,0xF1,state,0)}
- set(labels[2],"3. Archivo Excel de salida (.xlsx)")
+ show:=uintptr(0);if mode!=0&&outputMode!=0{show=5};user.NewProc("ShowWindow").Call(zipButton,show);state:=uintptr(0);if zipEnabled{state=1};send.Call(zipButton,0xF1,state,0)
+ set(labels[2],"3. Archivo de salida ("+outputExt()+")");if v:=text(fields[2]);v!=""{ext:=filepath.Ext(v);if strings.EqualFold(ext,".xlsx")||strings.EqualFold(ext,".zip"){set(fields[2],strings.TrimSuffix(v,ext)+outputExt())}}
 }
 func pickFolder()string{var b [32768]uint16;type browse struct{owner,root,display,title uintptr;flags uint32;callback,param uintptr;image int32};x:=browse{owner:window,display:uintptr(unsafe.Pointer(&b[0])),title:ptr("Seleccione carpeta de salida"),flags:0x41};shell:=syscall.NewLazyDLL("shell32.dll");p,_,_:=shell.NewProc("SHBrowseForFolderW").Call(uintptr(unsafe.Pointer(&x)));if p==0{return ""};defer syscall.NewLazyDLL("ole32.dll").NewProc("CoTaskMemFree").Call(p);v,_,_:=shell.NewProc("SHGetPathFromIDListW").Call(p,uintptr(unsafe.Pointer(&b[0])));if v==0{return ""};return syscall.UTF16ToString(b[:])}
 
@@ -42,7 +47,7 @@ var tabs [4]uintptr
 var saved [4][3]string
 func switchMode(n int) {
  destination:=text(fields[2]);for i:=0;i<2;i++ {saved[mode][i]=text(fields[i])};mode=n
- names:= [4][3]string{{"1. Excel base vigente","2. ZIP con Anexos N°1","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","2. Referencia de códigos (Excel o ZIP)","3. Excel consolidado"},{"1. Anexo 4 Excel o ZIP (vacío = descargar PO vigente)","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"},{"1. PO DTPM: URL o ZIP local (vacío = buscar vigente)","2. Referencia de códigos (opcional)","3. Anexo 8 de salida"}}
+ names:= [4][3]string{{"1. Excel base vigente (opcional)","2. ZIP Anexos 1 (vacío = descargar PO)","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","2. Referencia de códigos (Excel o ZIP)","3. Excel consolidado"},{"1. Anexo 4 Excel o ZIP (vacío = descargar PO vigente)","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"},{"1. PO DTPM: URL o ZIP local (vacío = buscar vigente)","2. Referencia de códigos (opcional)","3. Anexo 8 de salida"}}
  for i:=range fields {set(labels[i],names[n][i]);if i==2{set(fields[i],destination)}else{set(fields[i],saved[n][i])};show:=uintptr(5);for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
  for i,v:=range tabs {state:=uintptr(0);if i==n{state=1};send.Call(v,0xF1,state,0)}
  set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)","DESCARGAR Y PROCESAR PO"}[n]);set(logBox,"");updateOutput()
@@ -97,6 +102,7 @@ func pick(i int) string {
         copy(b,syscall.StringToUTF16(name))
     }
     filter := "Excel (*.xlsx)\x00*.xlsx\x00\x00"
+ if i==2&&wantsZip(){filter="ZIP (*.zip)\x00*.zip\x00\x00";v:=syscall.UTF16ToString(b);if v!=""{clear(b);copy(b,syscall.StringToUTF16(strings.TrimSuffix(v,filepath.Ext(v))+".zip"))}}
 	if mode != 0 && (i == 0 || i == 1) { filter = "Excel o ZIP (*.xlsx;*.xlsm;*.zip)\x00*.xlsx;*.xlsm;*.zip\x00\x00" }
 	if mode==3&&i==0 {filter = "ZIP (*.zip)\x00*.zip\x00\x00"}
 	if i == 1 && mode == 0 {
@@ -113,6 +119,7 @@ func pick(i int) string {
 		p = dialog.NewProc("GetSaveFileNameW")
 		o.Flags = 0x80000 | 0x800 | 2
         o.FilterIndex=1
+        o.DefExt=ptr(strings.TrimPrefix(outputExt(),"."))
 	}
 	v, _, _ := p.Call(uintptr(unsafe.Pointer(&o)))
 	runtime.KeepAlive(ff)
@@ -121,7 +128,7 @@ func pick(i int) string {
 		return ""
 	}
 	chosen:=syscall.UTF16ToString(b)
- if i==2 && filepath.Ext(chosen)=="" {chosen+=".xlsx"}
+ if i==2 && filepath.Ext(chosen)=="" {chosen+=outputExt()}
  return chosen
 }
 func control(class, label string, style uint32, x, y, w, h, id int) uintptr {
@@ -138,7 +145,8 @@ func wnd(h, m, w, l uintptr) uintptr {
             if id==105 {stopRequested.Store(true);enable.Call(stopButton,0);appendLog("Cancelación solicitada; esperando punto seguro...")}
 			return 0
 		}
-		if id>=301&&id<=303&&mode!=0{outputMode=id-301;updateOutput();return 0}
+		if id==304{zipEnabled=!zipEnabled;updateOutput();return 0}
+ if id>=301&&id<=303&&mode!=0{outputMode=id-301;updateOutput();return 0}
         if id>=201 && id<=204 {switchMode(id-201);return 0}
 		if id >= 101 && id <= 103 {
 			i := id - 101
@@ -152,12 +160,12 @@ func wnd(h, m, w, l uintptr) uintptr {
 		}
 		if id == 104 {
 			a, b, c := text(fields[0]), text(fields[1]), text(fields[2])
-			if (mode!=3 && mode!=2 && a == "") || (mode==0 && b == "") || c == "" {
+			if (mode==1 && a == "") || (mode==0 && a!="" && b=="") || c == "" {
 				msg("Seleccione los archivos requeridos.", 0x30)
 				return 0
 			}
 			c=strings.TrimSpace(c)
- if !strings.EqualFold(filepath.Ext(c),".xlsx"){msg("Seleccione un archivo Excel de salida con extensión .xlsx.",0x30);return 0}
+ if !strings.EqualFold(filepath.Ext(c),outputExt()){msg("Seleccione un archivo de salida con extensión "+outputExt()+".",0x30);return 0}
  if st,e:=os.Stat(c);e==nil&&st.IsDir(){msg("El destino debe ser un archivo Excel, no una carpeta.",0x30);return 0}
  overwrite:=false
             if mode!=0 {overwrite=msg("¿Autoriza reemplazar archivos de salida existentes? Si responde No, se detendrá si existe alguno.",0x24)==6} else if _, e := os.Stat(c); e == nil && msg("¿Reemplazar el archivo de salida?", 0x24) != 6 {
@@ -165,18 +173,20 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 			stopRequested.Store(false)
             busy = true
-            enable.Call(stopButton,1)
+            enable.Call(stopButton,1);enable.Call(zipButton,0)
 			for _, v := range append(append(append(buttons[:],tabs[:]...),outputButtons[:]...),fields[:]...) {
 				enable.Call(v, 0)
 			}
 			set(logBox, "")
 			go func() {
-				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; dest:=c;if mode!=0&&outputMode==1{dest=strings.TrimSuffix(c,filepath.Ext(c))+" - por unidad"}; var e error; if mode==0 {e=process(a,b,c,logger)} else if mode==3 || (mode==2 && strings.TrimSpace(a)=="") {e=processPO(a,b,dest,outputMode,overwrite,logger,mode==2)} else {e=processDepartureOutput(a,dest,mode==2,outputMode,overwrite,logger,b)}
+				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; dest:=c;if mode!=0&&outputMode==1{dest=strings.TrimSuffix(c,filepath.Ext(c))+" - por unidad"}; var e error
+                run:=func(target string)error{if mode==0{if a==""{return processPO1(b,target,logger)};return process(a,b,target,logger)};if mode==3||(mode==2&&strings.TrimSpace(a)==""){return processPO(a,b,target,outputMode,overwrite,logger,mode==2)};return processDepartureOutput(a,target,mode==2,outputMode,overwrite,logger,b)}
+                if wantsZip(){dest=c;e=compressedOutput(c,overwrite,func(dir string)error{target:=filepath.Join(dir,"Anexos 8 consolidado.xlsx");if outputMode==1{target=dir};return run(target)})}else{e=run(dest)}
 				s := "Actualización completada: " + dest
 				if errors.Is(e,context.Canceled){s="Proceso cancelado. Los archivos ya guardados se conservan."}else if e != nil {
 					s = "ERROR: " + e.Error()
 				}
-				folder:=filepath.Dir(c);if mode!=0&&outputMode==1{folder=dest}
+				folder:=filepath.Dir(c);if mode!=0&&outputMode==1&&!wantsZip(){folder=dest}
                 results <- processResult{message:s,folder:folder,ok:e==nil}
 				post.Call(h, 0x8002, 0, 0)
 			}()
@@ -196,7 +206,7 @@ func wnd(h, m, w, l uintptr) uintptr {
         s:=result.message
 		appendLog(s)
 		busy = false
-        enable.Call(stopButton,0)
+        enable.Call(stopButton,0);enable.Call(zipButton,1)
 		for _, v := range append(append(append(buttons[:],tabs[:]...),outputButtons[:]...),fields[:]...) {
 			enable.Call(v, 1)
 		}
@@ -264,6 +274,7 @@ func main() {
 		buttons[i] = control("BUTTON", "Examinar...", 0, 680, y+24, 130, 28, 101+i)
 	}
 	for i,n:=range []string{"Consolidado","Por unidad","Ambos"}{outputButtons[i]=control("BUTTON",n,0x1003,20+i*265,290,260,30,301+i)}
+ zipButton=control("BUTTON","Comprimir archivos de salida en ZIP",0x1003,20,319,500,18,304)
  buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 335, 525, 45, 104)
 	stopButton=control("BUTTON","DETENER PROCESO",0,555,335,255,45,105);enable.Call(stopButton,0)
  control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 395, 790, 22, 0)
