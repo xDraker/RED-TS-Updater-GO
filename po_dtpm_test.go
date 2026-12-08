@@ -74,7 +74,7 @@ func TestPOMixedZIP(t *testing.T){
 		"U8.zip":nested,
 	})
 	if e:=os.WriteFile(archive,data,0600);e!=nil{t.Fatal(e)}
-	if e:=processPO(archive,"",dest,0,false,t.Log);e!=nil{t.Fatal(e)}
+	if e:=processPO(archive,"",dest,0,false,func(s string){t.Log(s)});e!=nil{t.Fatal(e)}
 	f,e:=excelize.OpenFile(dest);if e!=nil{t.Fatal(e)};defer f.Close()
 	rows,e:=f.GetRows("Salidas");if e!=nil{t.Fatal(e)}
 	if len(rows)!=9||val(rows[7],1)!="200"||val(rows[7],2)!="201"||val(rows[8],1)!="800"||val(rows[8],2)!="801"{t.Fatalf("filas inesperadas: %v",rows)}
@@ -99,7 +99,7 @@ func TestPOOnly4(t *testing.T){
   "U8/Anexo 4.xlsx":poFixture(t,"8","800","801",true),
  })
  if e:=os.WriteFile(archive,data,0600);e!=nil{t.Fatal(e)}
- if e:=processPO(archive,"",dest,0,false,t.Log,true);e!=nil{t.Fatal(e)}
+ if e:=processPO(archive,"",dest,0,false,func(s string){t.Log(s)},true);e!=nil{t.Fatal(e)}
  f,e:=excelize.OpenFile(dest);if e!=nil{t.Fatal(e)};defer f.Close()
  rows,e:=f.GetRows("Salidas");if e!=nil{t.Fatal(e)}
  if len(rows)!=8||val(rows[7],0)!="8"||val(rows[7],2)!="801"{t.Fatalf("filas inesperadas: %v",rows)}
