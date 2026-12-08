@@ -88,3 +88,19 @@ func TestPOMissingRequiredAnnex(t *testing.T){
 	if e==nil||!strings.Contains(e.Error(),"U2 (Anexo 8)"){t.Fatalf("error inesperado: %v",e)}
 	if _,e:=os.Stat(dest);!os.IsNotExist(e){t.Fatal("no se debe producir consolidado parcial")}
 }
+
+func TestPOOnly4(t *testing.T){
+ stopRequested.Store(false)
+ dir:=t.TempDir();archive:=filepath.Join(dir,"po.zip");dest:=filepath.Join(dir,"output.xlsx")
+ data:=poTestZip(t,map[string][]byte{
+  "U2/Anexo 4.xlsx":[]byte("omit"),
+  "U2/Anexo 8.xlsx":[]byte("omit"),
+  "U5/Anexo 4.xlsx":[]byte("omit"),
+  "U8/Anexo 4.xlsx":poFixture(t,"8","800","801",true),
+ })
+ if e:=os.WriteFile(archive,data,0600);e!=nil{t.Fatal(e)}
+ if e:=processPO(archive,"",dest,0,false,t.Log,true);e!=nil{t.Fatal(e)}
+ f,e:=excelize.OpenFile(dest);if e!=nil{t.Fatal(e)};defer f.Close()
+ rows,e:=f.GetRows("Salidas");if e!=nil{t.Fatal(e)}
+ if len(rows)!=8||val(rows[7],0)!="8"||val(rows[7],2)!="801"{t.Fatalf("filas inesperadas: %v",rows)}
+}
