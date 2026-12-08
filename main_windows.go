@@ -38,14 +38,14 @@ func pickFolder()string{var b [32768]uint16;type browse struct{owner,root,displa
 
 var mode int
 var labels [3]uintptr
-var tabs [3]uintptr
-var saved [3][3]string
+var tabs [4]uintptr
+var saved [4][3]string
 func switchMode(n int) {
  for i:=range fields {saved[mode][i]=text(fields[i])};mode=n
- names:= [3][3]string{{"1. Excel base vigente","2. ZIP con Anexos N°1","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","2. Referencia de códigos (Excel o ZIP)","3. Excel consolidado"},{"1. Anexo 4 Excel o ZIP","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"}}
+ names:= [4][3]string{{"1. Excel base vigente","2. ZIP con Anexos N°1","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","2. Referencia de códigos (Excel o ZIP)","3. Excel consolidado"},{"1. Anexo 4 Excel o ZIP","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"},{"1. PO DTPM: URL o ZIP local (vacío = buscar vigente)","2. Referencia de códigos (opcional)","3. Anexo 8 de salida"}}
  for i:=range fields {set(labels[i],names[n][i]);set(fields[i],saved[n][i]);show:=uintptr(5);for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
  for i,v:=range tabs {state:=uintptr(0);if i==n{state=1};send.Call(v,0xF1,state,0)}
- set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8"}[n]);set(logBox,"");updateOutput()
+ set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8","DESCARGAR Y PROCESAR PO"}[n]);set(logBox,"");updateOutput()
 }
 type processResult struct { message, folder string; ok bool }
 var results = make(chan processResult, 1)
@@ -92,9 +92,10 @@ type ofn struct {
 func pick(i int) string {
  if i==2&&mode!=0&&outputMode==1{return pickFolder()}
 	b := make([]uint16, 32768)
-	copy(b, syscall.StringToUTF16(text(fields[i])))
+	if !(mode==3&&i==0&&strings.HasPrefix(strings.ToLower(text(fields[i])),"https://")) {copy(b, syscall.StringToUTF16(text(fields[i])))}
 	filter := "Excel (*.xlsx)\x00*.xlsx\x00\x00"
 	if mode != 0 && (i == 0 || i == 1) { filter = "Excel o ZIP (*.xlsx;*.xlsm;*.zip)\x00*.xlsx;*.xlsm;*.zip\x00\x00" }
+	if mode==3&&i==0 {filter = "ZIP (*.zip)\x00*.zip\x00\x00"}
 	if i == 1 && mode == 0 {
 		filter = "ZIP (*.zip)\x00*.zip\x00\x00"
 	}
@@ -132,20 +133,20 @@ func wnd(h, m, w, l uintptr) uintptr {
 			return 0
 		}
 		if id>=301&&id<=303&&mode!=0{outputMode=id-301;set(fields[2],"");updateOutput();return 0}
-        if id>=201 && id<=203 {switchMode(id-201);return 0}
+        if id>=201 && id<=204 {switchMode(id-201);return 0}
 		if id >= 101 && id <= 103 {
 			i := id - 101
 			if p := pick(i); p != "" {
 				set(fields[i], p)
 				if i == 0 && text(fields[2]) == "" {
-					if mode!=0&&outputMode==1{set(fields[2],filepath.Join(filepath.Dir(p),"Anexos 8 por unidad"))}else{set(fields[2], filepath.Join(filepath.Dir(p), []string{"Horarios RED-TS actualizado ","Anexos 8 consolidado ","Anexo 8 convertido "}[mode]+time.Now().Format("2006-01-02")+".xlsx"))}
+					if mode!=0&&outputMode==1{set(fields[2],filepath.Join(filepath.Dir(p),"Anexos 8 por unidad"))}else{set(fields[2], filepath.Join(filepath.Dir(p), []string{"Horarios RED-TS actualizado ","Anexos 8 consolidado ","Anexo 8 convertido ","PO DTPM - Anexos 8 "}[mode]+time.Now().Format("2006-01-02")+".xlsx"))}
 				}
 			}
 			return 0
 		}
 		if id == 104 {
 			a, b, c := text(fields[0]), text(fields[1]), text(fields[2])
-			if a == "" || (mode==0 && b == "") || c == "" {
+			if (mode!=3 && a == "") || (mode==0 && b == "") || c == "" {
 				msg("Seleccione los archivos requeridos.", 0x30)
 				return 0
 			}
@@ -156,12 +157,12 @@ func wnd(h, m, w, l uintptr) uintptr {
 			stopRequested.Store(false)
             busy = true
             enable.Call(stopButton,1)
-			for _, v := range append(buttons[:],tabs[:]...) {
+			for _, v := range append(append(append(buttons[:],tabs[:]...),outputButtons[:]...),fields[:]...) {
 				enable.Call(v, 0)
 			}
 			set(logBox, "")
 			go func() {
-				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else {e=processDepartureOutput(a,c,mode==2,outputMode,overwrite,logger,b)}
+				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else if mode==3 {e=processPO(a,b,c,outputMode,overwrite,logger)} else {e=processDepartureOutput(a,c,mode==2,outputMode,overwrite,logger,b)}
 				s := "Actualización completada: " + c
 				if errors.Is(e,context.Canceled){s="Proceso cancelado. Los archivos ya guardados se conservan."}else if e != nil {
 					s = "ERROR: " + e.Error()
@@ -187,7 +188,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 		appendLog(s)
 		busy = false
         enable.Call(stopButton,0)
-		for _, v := range append(buttons[:],tabs[:]...) {
+		for _, v := range append(append(append(buttons[:],tabs[:]...),outputButtons[:]...),fields[:]...) {
 			enable.Call(v, 1)
 		}
 		flags := uintptr(0x40)
@@ -237,7 +238,7 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.2.5"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.3.0"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}
@@ -246,7 +247,7 @@ func main() {
 		sendIcon.Call(window, 0x0080, 0, appIcon)
 		sendIcon.Call(window, 0x0080, 1, appIcon)
 	}
-	for i,n:=range []string{"Anexo 1","Anexo 8","Anexo 4 → 8"} {tabs[i]=control("BUTTON",n,0x1003,20+i*265,15,260,32,201+i)}
+	for i,n:=range []string{"Anexo 1","Anexo 8","Anexo 4 → 8","PO DTPM"} {tabs[i]=control("BUTTON",n,0x1003,20+i*199,15,193,32,201+i)}
 	for i, label := range []string{"1. Excel base vigente", "2. ZIP con Anexos N°1", "3. Archivo Excel de salida"} {
 		y := 65 + i*75
 		labels[i]=control("STATIC", label, 0, 20, y, 790, 20, 0)
