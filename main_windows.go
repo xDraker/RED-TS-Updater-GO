@@ -162,7 +162,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 			set(logBox, "")
 			go func() {
-				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else if mode==3 || (mode==2 && strings.TrimSpace(a)=="") {e=processPO(a,b,c,outputMode,overwrite,logger)} else {e=processDepartureOutput(a,c,mode==2,outputMode,overwrite,logger,b)}
+				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else if mode==3 || (mode==2 && strings.TrimSpace(a)=="") {e=processPO(a,b,c,outputMode,overwrite,logger,mode==2)} else {e=processDepartureOutput(a,c,mode==2,outputMode,overwrite,logger,b)}
 				s := "Actualización completada: " + c
 				if errors.Is(e,context.Canceled){s="Proceso cancelado. Los archivos ya guardados se conservan."}else if e != nil {
 					s = "ERROR: " + e.Error()
