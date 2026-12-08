@@ -99,6 +99,10 @@ func processDepartureOutput(input,dest string,convert bool,output int,overwrite 
  if strings.EqualFold(filepath.Ext(input),".zip"){z,e:=zip.OpenReader(input);if e!=nil{return e};defer z.Close();for _,entry:=range z.File{if e:=checkStop();e!=nil{return e};ext:=strings.ToLower(filepath.Ext(entry.Name));if ext!=".xlsx"&&ext!=".xlsm"{continue};if strings.HasPrefix(filepath.Base(entry.Name),"~$"){continue};rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return e};if e=read(f,entry.Name);e!=nil{return e}}}else{f,e:=excelize.OpenFile(input);if e!=nil{return e};if e=read(f,input);e!=nil{return e}}
  if len(all)==0{return fmt.Errorf("sin anexos válidos")}
  n:=len(all);all=append(all,embedded...);if e:=resolveUsers(all,reference,log);e!=nil{return e};all=all[:n]
+ if hasMissingUsers(all){
+  log("Buscando equivalencias faltantes en Anexos 1 y 3 del PO vigente")
+  if e:=recoverOfficialUsers(all,log);e!=nil{return e}
+ }
  missing:=userIssues(all);if len(missing)>0{log(fmt.Sprintf("ADVERTENCIA: %d servicios sin equivalencia única; consulte Control códigos",len(missing)))}
  sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})
  return saveDepartureOutputs(all,meta,metas,dest,true,output,overwrite,log)
@@ -197,4 +201,22 @@ func writeUserControl(f *excelize.File,rows []Departure)error{
  keys:=[]string{};for k:=range issues{keys=append(keys,k)};sort.Strings(keys)
  for i,k:=range keys{p:=strings.SplitN(k,"|",2);if e:=f.SetSheetRow(s,fmt.Sprintf("A%d",i+2),&[]interface{}{p[0],p[1],issues[k],"Sin equivalencia única"});e!=nil{return e}}
  return f.SetColWidth(s,"A","D",26)
+}
+
+func hasMissingUsers(rows []Departure)bool{for _,d:=range rows{if strings.TrimSpace(d[2])==""{return true}};return false}
+func recoverOfficialUsers(rows []Departure,log func(string))error{
+ dir,e:=os.MkdirTemp("","redts-codes-*");if e!=nil{return e};defer os.RemoveAll(dir)
+ archive,e:=poDownload("",dir,log);if e!=nil{return e}
+ return recoverArchiveUsers(rows,archive,dir,log)
+}
+func recoverArchiveUsers(rows []Departure,archive,dir string,log func(string))error{
+ var refs []Departure;budget:=poMaxBytes
+ e:=poWalk(archive,"",dir,0,&budget,func(entry *zip.File,name string)error{
+ a:=poAnnex(name);if a!=1&&a!=3{return nil}
+ if entry.UncompressedSize64>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
+ rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return e};defer f.Close()
+ return scanUserCodes(f,func(u,t,v string){refs=append(refs,Departure{u,t,v})})
+ });if e!=nil{return e}
+ n:=len(rows);combined:=append(append([]Departure(nil),rows...),refs...)
+ if e=resolveUsers(combined,nil,log);e!=nil{return e};copy(rows,combined[:n]);return nil
 }
