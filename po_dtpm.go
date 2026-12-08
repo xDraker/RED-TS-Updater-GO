@@ -132,7 +132,8 @@ func poWalk(archive,prefix,dir string,depth int,budget *int64,visit func(*zip.Fi
 	}
 	return nil
 }
-func processPO(source,reference,dest string,output int,overwrite bool,log func(string))error{
+func processPO(source,reference,dest string,output int,overwrite bool,log func(string), only4 ...bool)error{
+	filter4:=len(only4)>0&&only4[0]
 	dir,e:=os.MkdirTemp("","redts-po-*");if e!=nil{return e};defer os.RemoveAll(dir)
 	source=strings.TrimSpace(source);archive:=source
 	if source==""||strings.HasPrefix(strings.ToLower(source),"https://"){
@@ -147,6 +148,8 @@ func processPO(source,reference,dest string,output int,overwrite bool,log func(s
 	budget:=poMaxBytes
 	e=poWalk(archive,"",dir,0,&budget,func(entry *zip.File,name string)error{
 		u,a:=poUnit(name),poAnnex(name)
+		if filter4 && u!="" && poExpected(u)!=4{return nil}
+		if filter4 && a==8{return nil}
 		if u!=""{seen[u]=true}
 		if a!=1&&a!=4&&a!=8{return nil}
 		if (a==4||a==8)&&u==""{return fmt.Errorf("no se pudo identificar unidad de %s",name)}
