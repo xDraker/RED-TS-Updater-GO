@@ -46,7 +46,7 @@ En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.3.0-win-x64`, desco
 
 ## Descarga automática desde Anexo 4 → 8
 
-En la pestaña **Anexo 4 → 8**, dejar vacío el campo de origen, seleccionar el destino y pulsar **CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)**. El programa descargará el PO vigente y aplicará las mismas reglas mixtas del módulo PO DTPM. Si se selecciona un Excel o ZIP local, se mantiene la conversión manual de Anexo 4.
+En la pestaña **Anexo 4 → 8**, dejar vacío el campo de origen, seleccionar el destino y pulsar **CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)**. El programa descargará el ZIP consolidado vigente, pero procesará únicamente los Anexos 4 de las unidades distintas de U2, U3, U4 y U5. El módulo PO DTPM conserva el procesamiento mixto de todas las unidades. Si se selecciona un Excel o ZIP local, se mantiene la conversión manual de Anexo 4.
 
 ## PO Consolidado DTPM
 
