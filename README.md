@@ -6,7 +6,7 @@
 
 ![Go](https://img.shields.io/badge/Go-1.23.2-00ADD8?logo=go&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/versión-2.2.5%20preview-orange)
+![Version](https://img.shields.io/badge/versión-2.3.0%20preview-orange)
 ![Portable](https://img.shields.io/badge/distribución-portable-2ea44f)
 
 Aplicación de escritorio para actualizar y consolidar los horarios de operación de RED-TS a partir de un Excel base vigente y los Anexos N.º 1 distribuidos en un archivo ZIP.
@@ -17,15 +17,16 @@ Reimplementada en Go con interfaz gráfica nativa Win32 y Excelize, con el objet
 
 [**Descargar desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions)
 
-En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.2.5-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
+En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.3.0-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
 
-> Versión 2.2.5 (preview): compilación y validación de esta versión pendientes de confirmación.
+> Versión 2.3.0 (preview): compilación y validación de esta versión pendientes de confirmación.
 
-## Módulos disponibles (v2.2.5)
+## Módulos disponibles (v2.3.0)
 
 - Anexo 1: actualización de horarios.
 - Anexo 8: consolidación de itinerarios originales y convertidos.
 - Anexo 4 → 8: conversión de salidas comerciales.
+- PO DTPM: descarga y procesamiento mixto del PO Consolidado vigente.
 - Para Anexos 8: salida consolidada, por unidad o ambas.
 
 ## Características
@@ -42,6 +43,23 @@ En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.2.5-win-x64`, desco
 - Normalización de horas a HH:mm o HH:mm:ss y comparación semántica.
 - Detección de claves duplicadas y registros incompletos.
 - Registro de procesamiento y generación de hojas de control y cambios.
+
+## PO Consolidado DTPM
+
+1. Abrir la pestaña **PO DTPM**.
+2. Dejar vacío el origen (o pegar https://www.dtpm.cl/index.php/programa-de-operacion) para buscar el enlace **Consolidado PO vigente**. Como alternativa, pegar una URL HTTPS directa al ZIP oficial del DTPM o seleccionar el ZIP local.
+3. Opcionalmente, seleccionar una referencia adicional de códigos.
+4. Elegir Consolidado, Por unidad o Ambos y seleccionar el destino.
+5. Pulsar **DESCARGAR Y PROCESAR PO**.
+
+| Unidad | Anexo utilizado |
+| --- | --- |
+| U2, U3, U4, U5 | Anexo 8 original |
+| Demás unidades | Anexo 4 convertido a Anexo 8 |
+
+Se ignoran los anexos no aplicables; se recuperan equivalencias de los Anexos 1 y los anexos seleccionados, además de la referencia opcional. El programa rechaza duplicados y anexos requeridos ausentes para las unidades reconocidas en el ZIP. Si faltara una unidad completa del archivo, será necesario contrastar con la publicación oficial. No se sustituye un Anexo 8 faltante por un Anexo 4.
+
+Se admiten archivos XLSX/XLSM y ZIP anidados. El ZIP descargado y los ZIP intermedios son temporales; no se modifica el archivo local. Se conserva el flujo de cancelación, el formato del generador de itinerarios y la apertura de la carpeta de salida. Solo se aceptan descargas HTTPS de dtpm.cl y www.dtpm.cl. La compatibilidad con la estructura y encabezados del ZIP real requiere validación.
 
 ## Referencias de códigos de servicio
 
@@ -103,6 +121,8 @@ Get-FileHash RED-TS-Updater.exe -Algorithm SHA256
 RED-TS-Updater-GO/
 ├── main_windows.go   # Interfaz gráfica Win32
 ├── engine.go         # Lectura, consolidación y comparación
+├── po_dtpm.go        # Descarga y selección de anexos del PO Consolidado
+├── po_dtpm_test.go   # Pruebas de selección y consolidación mixta
 ├── output.go         # Generación del Excel actualizado
 ├── engine_test.go    # Pruebas unitarias
 ├── go.mod            # Dependencias
