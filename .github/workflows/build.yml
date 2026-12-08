@@ -2,7 +2,7 @@ name: Build RED-TS Updater GO
 
 on:
   push:
-    branches: [main, feature/anexos-v2.1]
+    branches: [main, feature/anexos-v2.1, feature/anexos-v2.4]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
         run: |
           go install github.com/tc-hib/go-winres@v0.3.3
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go-winres simply --icon assets/app.ico --product-name "RED-TS Updater GO" --file-description "Actualizador de horarios e itinerarios RED-TS" --file-version 2.3.0.0 --product-version 2.3.0.0
+          go-winres simply --icon assets/app.ico --product-name "RED-TS Updater GO" --file-description "Actualizador de horarios e itinerarios RED-TS" --file-version 2.4.0.0 --product-version 2.4.0.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build portable Windows EXE
@@ -48,21 +48,21 @@ jobs:
           $env:CGO_ENABLED="0"
           $env:GOOS="windows"
           $env:GOARCH="amd64"
-          go build -trimpath -ldflags "-H=windowsgui" -o "RED-TS-Updater.exe" .
+          go build -trimpath -ldflags "-H=windowsgui" -o "RED-TS-Updater-v2.4.0-preview.exe" .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-Item RED-TS-Updater.exe | Select-Object Name,Length
-          $hash = (Get-FileHash RED-TS-Updater.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  RED-TS-Updater.exe" | Set-Content SHA256SUMS.txt -Encoding ascii
+          Get-Item RED-TS-Updater-v2.4.0-preview.exe | Select-Object Name,Length
+          $hash = (Get-FileHash RED-TS-Updater-v2.4.0-preview.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  RED-TS-Updater-v2.4.0-preview.exe" | Set-Content SHA256SUMS.txt -Encoding ascii
           Get-Content SHA256SUMS.txt
-          (Get-Item RED-TS-Updater.exe).VersionInfo | Format-List ProductName,FileVersion,FileDescription
-          Get-AuthenticodeSignature RED-TS-Updater.exe | Format-List Status
+          (Get-Item RED-TS-Updater-v2.4.0-preview.exe).VersionInfo | Format-List ProductName,FileVersion,FileDescription
+          Get-AuthenticodeSignature RED-TS-Updater-v2.4.0-preview.exe | Format-List Status
 
       - name: Upload Windows EXE
         uses: actions/upload-artifact@v4
         with:
-          name: RED-TS-Updater-GO-v2.3.0-win-x64
+          name: RED-TS-Updater-GO-v2.4.0-preview-win-x64
           path: |
-            RED-TS-Updater.exe
+            RED-TS-Updater-v2.4.0-preview.exe
             SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
