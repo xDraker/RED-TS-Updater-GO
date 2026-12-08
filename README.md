@@ -44,6 +44,10 @@ En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.3.0-win-x64`, desco
 - Detección de claves duplicadas y registros incompletos.
 - Registro de procesamiento y generación de hojas de control y cambios.
 
+## Descarga automática desde Anexo 4 → 8
+
+En la pestaña **Anexo 4 → 8**, dejar vacío el campo de origen, seleccionar el destino y pulsar **CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)**. El programa descargará el PO vigente y aplicará las mismas reglas mixtas del módulo PO DTPM. Si se selecciona un Excel o ZIP local, se mantiene la conversión manual de Anexo 4.
+
 ## PO Consolidado DTPM
 
 1. Abrir la pestaña **PO DTPM**.
