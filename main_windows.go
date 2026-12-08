@@ -257,7 +257,7 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.3.0"), 0x00CA0000, 100, 100, 850, 690, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.3.0"), 0x00CA0000, 100, 100, 850, 755, 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}
@@ -273,12 +273,12 @@ func main() {
 		fields[i] = control("EDIT", "", 0x800000|0x80, 20, y+24, 650, 28, 0)
 		buttons[i] = control("BUTTON", "Examinar...", 0, 680, y+24, 130, 28, 101+i)
 	}
-	for i,n:=range []string{"Consolidado","Por unidad","Ambos"}{outputButtons[i]=control("BUTTON",n,0x1003,20+i*265,290,260,30,301+i)}
- zipButton=control("BUTTON","Comprimir archivos de salida en ZIP",0x1003,20,319,500,18,304)
- buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 335, 525, 45, 104)
-	stopButton=control("BUTTON","DETENER PROCESO",0,555,335,255,45,105);enable.Call(stopButton,0)
- control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 395, 790, 22, 0)
-	logBox = control("EDIT", "", 0x800000|0x200000|0x804|0x40, 20, 420, 790, 210, 0)
+	for i,n:=range []string{"Consolidado","Por unidad","Ambos"}{outputButtons[i]=control("BUTTON",n,0x1003,20+i*265,290,250,32,301+i)}
+ zipButton=control("BUTTON","Comprimir archivos de salida en ZIP",0x0003,24,338,500,25,304)
+ buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 382, 520, 45, 104)
+	stopButton=control("BUTTON","DETENER PROCESO",0,555,382,255,45,105);enable.Call(stopButton,0)
+ control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 447, 790, 22, 0)
+	logBox = control("EDIT", "", 0x800000|0x200000|0x804|0x40, 20, 475, 790, 220, 0)
 	switchMode(0)
 	user.NewProc("ShowWindow").Call(window, 5)
 	var m winmsg
