@@ -6,7 +6,7 @@
 
 ![Go](https://img.shields.io/badge/Go-1.23.2-00ADD8?logo=go&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/versión-2.3.0%20preview-orange)
+![Version](https://img.shields.io/badge/versión-2.4.0%20preview-orange)
 ![Portable](https://img.shields.io/badge/distribución-portable-2ea44f)
 
 Aplicación de escritorio para actualizar y consolidar los horarios de operación de RED-TS a partir de un Excel base vigente y los Anexos N.º 1 distribuidos en un archivo ZIP.
@@ -17,11 +17,11 @@ Reimplementada en Go con interfaz gráfica nativa Win32 y Excelize, con el objet
 
 [**Descargar desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions)
 
-En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.3.0-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
+En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.4.0-preview-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater-v2.4.0-preview.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
 
-> Versión 2.3.0 (preview): compilación y validación de esta versión pendientes de confirmación.
+> Versión 2.4.0 (preview): compilación y validación de esta versión pendientes de confirmación.
 
-## Módulos disponibles (v2.3.0)
+## Módulos disponibles (v2.4.0)
 
 - Anexo 1: actualización de horarios.
 - Anexo 8: consolidación de itinerarios originales y convertidos.
@@ -73,7 +73,7 @@ En Anexo 8 y Anexo 4 → 8 se puede seleccionar un Excel o ZIP de referencia con
 
 ## Uso
 
-1. Ejecutar `RED-TS-Updater.exe`.
+1. Ejecutar `RED-TS-Updater-v2.4.0-preview.exe`.
 2. Seleccionar el Excel base vigente (.xlsx).
 3. Seleccionar el ZIP con los Anexos N.º 1.
 4. Indicar el archivo Excel de salida.
@@ -115,8 +115,8 @@ go test ./...
 $env:CGO_ENABLED = "0"
 $env:GOOS = "windows"
 $env:GOARCH = "amd64"
-go build -trimpath -ldflags "-s -w -H=windowsgui" -o RED-TS-Updater.exe .
-Get-FileHash RED-TS-Updater.exe -Algorithm SHA256
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o RED-TS-Updater-v2.4.0-preview.exe .
+Get-FileHash RED-TS-Updater-v2.4.0-preview.exe -Algorithm SHA256
 ```
 
 ## Estructura del proyecto
@@ -149,3 +149,10 @@ El [Pull Request #1](https://github.com/xDraker/RED-TS-Updater-GO/pull/1) incorp
 Migración del [RED-TS Updater en C#/.NET](https://github.com/xDraker/RED-TS-Updater) a Go. El repositorio original se conserva como respaldo.
 
 Herramienta de apoyo operacional independiente; no constituye una aplicación oficial de RED Movilidad.
+
+## Novedades de 2.4.0 Preview
+
+- Descarga automática de Anexos 8 U2–U5 y opción de incluirlos en la conversión mixta.
+- Referencias adicionales de códigos visibles en modo manual; recuperación oficial de equivalencias.
+- Horarios RED/TS y Anexos 8 desde una descarga del PO; ZIP opcional y nombres independientes por pestaña.
+- Consulte [CHANGELOG.md](CHANGELOG.md). Validación integral pendiente.
