@@ -42,7 +42,10 @@ var include8Check uintptr
 func wantsZip()bool{return zipEnabled&&(mode==3||mode!=0&&outputMode!=0)}
 func outputExt()string{if wantsZip(){return ".zip"};return ".xlsx"}
 var outputButtons [3]uintptr
+func automaticReference()bool{return mode==3||mode==1&&auto8||mode==2&&(include8||strings.TrimSpace(text(fields[0]))=="")}
+func updateReference(){show:=uintptr(5);if automaticReference(){show=0};if mode!=0{set(labels[1],"2. Referencia adicional de códigos TS/Usuario (opcional)")};for _,v:=range []uintptr{labels[1],fields[1],buttons[1]}{user.NewProc("ShowWindow").Call(v,show)}}
 func updateOutput(){
+ updateReference()
  for i,v:=range outputButtons{show:=uintptr(0);if mode!=0{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if i==outputMode{state=1};send.Call(v,0xF1,state,0)}
  show:=uintptr(0);if mode==3||mode!=0&&outputMode!=0{show=5};user.NewProc("ShowWindow").Call(zipButton,show);state:=uintptr(0);if zipEnabled{state=1};send.Call(zipButton,0xF1,state,0)
  for i,v:=range poChecks{show:=uintptr(0);if mode==3{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if poProducts[i]{state=1};send.Call(v,0xF1,state,0)}
@@ -157,6 +160,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 	switch m {
 	case 0x111:
 		id := int(w & 0xffff)
+ if !busy&&l==fields[0]&&w>>16==0x300{updateReference();return 0}
 		if busy {
             if id==105 {stopRequested.Store(true);enable.Call(stopButton,0);appendLog("Cancelación solicitada; esperando punto seguro...")}
 			return 0
@@ -177,6 +181,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 		}
 		if id == 104 {
 			a, b, c := text(fields[0]), text(fields[1]), text(fields[2])
+ if automaticReference(){b=""}
 			if mode==3&&!poProducts[0]&&!poProducts[1]{msg("Seleccione al menos un producto.",0x30);return 0}
  if (mode==1 && !auto8 && a == "") || c == "" {
 				msg("Seleccione los archivos requeridos.", 0x30)
@@ -350,7 +355,7 @@ func processAuto8(reference,dest string,output int,overwrite bool,log func(strin
  })
  ce:=z.Close();fe:=f.Close();if e!=nil{return e};if ce!=nil{return ce};if fe!=nil{return fe}
  for _,u:=range []string{"2","3","4","5"}{if !found[u]{return fmt.Errorf("Falta Anexo 8 de U%s en PO vigente",u)}}
- return processDepartureOutput(selected,dest,false,output,overwrite,log,reference)
+ return processDepartureOutput(selected,dest,false,output,overwrite,log,reference,archive)
 }
 
 func processMixed4(source,reference,dest string,output int,overwrite bool,log func(string))error{
