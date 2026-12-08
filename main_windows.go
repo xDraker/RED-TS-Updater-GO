@@ -92,7 +92,11 @@ type ofn struct {
 func pick(i int) string {
 	b := make([]uint16, 32768)
 	if !(mode==3&&i==0&&strings.HasPrefix(strings.ToLower(text(fields[i])),"https://")) {copy(b, syscall.StringToUTF16(text(fields[i])))}
-	filter := "Excel (*.xlsx)\x00*.xlsx\x00\x00"
+	if i==2 && strings.TrimSpace(text(fields[i]))=="" {
+        name:=[]string{"Horarios RED-TS actualizado ","Anexos 8 consolidado ","Anexo 8 convertido ","PO DTPM - Anexos 8 "}[mode]+time.Now().Format("2006-01-02")+".xlsx"
+        copy(b,syscall.StringToUTF16(name))
+    }
+    filter := "Excel (*.xlsx)\x00*.xlsx\x00\x00"
 	if mode != 0 && (i == 0 || i == 1) { filter = "Excel o ZIP (*.xlsx;*.xlsm;*.zip)\x00*.xlsx;*.xlsm;*.zip\x00\x00" }
 	if mode==3&&i==0 {filter = "ZIP (*.zip)\x00*.zip\x00\x00"}
 	if i == 1 && mode == 0 {
@@ -108,6 +112,7 @@ func pick(i int) string {
 	if i == 2 {
 		p = dialog.NewProc("GetSaveFileNameW")
 		o.Flags = 0x80000 | 0x800 | 2
+        o.FilterIndex=1
 	}
 	v, _, _ := p.Call(uintptr(unsafe.Pointer(&o)))
 	runtime.KeepAlive(ff)
@@ -115,7 +120,9 @@ func pick(i int) string {
 	if v == 0 {
 		return ""
 	}
-	return syscall.UTF16ToString(b)
+	chosen:=syscall.UTF16ToString(b)
+ if i==2 && filepath.Ext(chosen)=="" {chosen+=".xlsx"}
+ return chosen
 }
 func control(class, label string, style uint32, x, y, w, h, id int) uintptr {
 	v, _, _ := create.Call(0, ptr(class), ptr(label), uintptr(style|0x50000000), uintptr(x), uintptr(y), uintptr(w), uintptr(h), window, uintptr(id), 0, 0)
