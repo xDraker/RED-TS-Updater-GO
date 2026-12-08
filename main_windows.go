@@ -49,7 +49,7 @@ func updateOutput(){
  for i,v:=range outputButtons{show:=uintptr(0);if mode!=0{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if i==outputMode{state=1};send.Call(v,0xF1,state,0)}
  show:=uintptr(0);if mode==3||mode!=0&&outputMode!=0{show=5};user.NewProc("ShowWindow").Call(zipButton,show);state:=uintptr(0);if zipEnabled{state=1};send.Call(zipButton,0xF1,state,0)
  for i,v:=range poChecks{show:=uintptr(0);if mode==3{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if poProducts[i]{state=1};send.Call(v,0xF1,state,0)}
- show8:=uintptr(0);checked8:=uintptr(0);if mode==1{show8=5;if auto8{checked8=1;set(labels[0],"1. PO vigente DTPM (descarga automática)");enable.Call(fields[0],0);enable.Call(buttons[0],0)}else{set(labels[0],"1. Anexo 8 Excel o ZIP");enable.Call(fields[0],1);enable.Call(buttons[0],1)}}else{enable.Call(fields[0],1);enable.Call(buttons[0],1)};user.NewProc("ShowWindow").Call(auto8Check,show8);send.Call(auto8Check,0xF1,checked8,0)
+ show8:=uintptr(0);checked8:=uintptr(0);if mode==1{show8=5;if auto8{checked8=1;set(labels[0],"1. Anexo 8 adicional Excel o ZIP (opcional)");enable.Call(fields[0],1);enable.Call(buttons[0],1)}else{set(labels[0],"1. Anexo 8 Excel o ZIP");enable.Call(fields[0],1);enable.Call(buttons[0],1)}}else{enable.Call(fields[0],1);enable.Call(buttons[0],1)};user.NewProc("ShowWindow").Call(auto8Check,show8);send.Call(auto8Check,0xF1,checked8,0)
  showInclude:=uintptr(0);stateInclude:=uintptr(0);if mode==2{showInclude=5};if include8{stateInclude=1};user.NewProc("ShowWindow").Call(include8Check,showInclude);send.Call(include8Check,0xF1,stateInclude,0)
  set(labels[2],"3. Archivo de salida ("+outputExt()+")");if v:=text(fields[2]);v!=""{ext:=filepath.Ext(v);if strings.EqualFold(ext,".xlsx")||strings.EqualFold(ext,".zip"){set(fields[2],strings.TrimSuffix(v,ext)+outputExt())}}
 }
@@ -204,7 +204,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			set(logBox, "")
 			go func() {
 				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; dest:=c;if mode!=0&&outputMode==1{dest=strings.TrimSuffix(c,filepath.Ext(c))+" - por unidad"}; var e error
-                run:=func(target string)error{if mode==0{if a==""{return processPO1(b,target,logger)};if strings.TrimSpace(b)==""{return updatePO1(a,target,logger)};return process(a,b,target,logger)};if mode==1&&auto8{return processAuto8(b,target,outputMode,overwrite,logger)};if mode==2&&include8{return processMixed4(a,b,target,outputMode,overwrite,logger)};if mode==3||(mode==2&&strings.TrimSpace(a)==""){return processPO(a,b,target,outputMode,overwrite,logger,mode==2)};return processDepartureOutput(a,target,mode==2,outputMode,overwrite,logger,b)}
+                run:=func(target string)error{if mode==0{if a==""{return processPO1(b,target,logger)};if strings.TrimSpace(b)==""{return updatePO1(a,target,logger)};return process(a,b,target,logger)};if mode==1&&auto8{return processAuto8(a,b,target,outputMode,overwrite,logger)};if mode==2&&include8{return processMixed4(a,b,target,outputMode,overwrite,logger)};if mode==3||(mode==2&&strings.TrimSpace(a)==""){return processPO(a,b,target,outputMode,overwrite,logger,mode==2)};return processDepartureOutput(a,target,mode==2,outputMode,overwrite,logger,b)}
                 if mode==3{dest=c;if !wantsZip(){dest=strings.TrimSuffix(c,filepath.Ext(c))+" - PO"};e=integratedPO(a,b,dest,outputMode,overwrite,wantsZip(),poProducts,logger)}else if wantsZip(){dest=c;e=compressedOutput(c,overwrite,func(dir string)error{target:=filepath.Join(dir,"Anexos 8 consolidado.xlsx");if outputMode==1{target=dir};return run(target)})}else{e=run(dest)}
 				s := "Actualización completada: " + dest
 				if errors.Is(e,context.Canceled){s="Proceso cancelado. Los archivos ya guardados se conservan."}else if e != nil {
@@ -338,7 +338,7 @@ func integratedPO(source,reference,dest string,output int,overwrite,compress boo
  if e=run(stage);e!=nil{return e};if e=checkStop();e!=nil{return e};return os.Rename(stage,dest)
 }
 
-func processAuto8(reference,dest string,output int,overwrite bool,log func(string))error{
+func processAuto8(source,reference,dest string,output int,overwrite bool,log func(string))error{
  dir,e:=os.MkdirTemp("","redts-auto8-*");if e!=nil{return e};defer os.RemoveAll(dir)
  archive,e:=poDownload("",dir,log);if e!=nil{return e}
  selected:=filepath.Join(dir,"anexos8.zip")
@@ -353,6 +353,7 @@ func processAuto8(reference,dest string,output int,overwrite bool,log func(strin
  if e=poCopy(w,io.Reader(rd),int64(entry.UncompressedSize64),nil);e!=nil{return e}
  found[u]=true;log("Seleccionado: "+name);return nil
  })
+ if e==nil{e=appendLocal8(z,source,dir,log)}
  ce:=z.Close();fe:=f.Close();if e!=nil{return e};if ce!=nil{return ce};if fe!=nil{return fe}
  for _,u:=range []string{"2","3","4","5"}{if !found[u]{return fmt.Errorf("Falta Anexo 8 de U%s en PO vigente",u)}}
  return processDepartureOutput(selected,dest,false,output,overwrite,log,reference,archive)
@@ -363,4 +364,29 @@ func processMixed4(source,reference,dest string,output int,overwrite bool,log fu
  if source==""{return processPO("",reference,dest,output,overwrite,log,false)}
  if !strings.EqualFold(filepath.Ext(source),".zip"){return fmt.Errorf("Para incluir U2 a U5, seleccione el ZIP completo del PO o deje el origen vacío para descargarlo")}
  return processPO(source,reference,dest,output,overwrite,log,false)
+}
+
+func appendLocal8(z *zip.Writer,source,dir string,log func(string))error{
+ source=strings.TrimSpace(source);if source==""{return nil}
+ count:=0
+ add:=func(name string,rd io.Reader,size int64)error{
+ if e:=checkStop();e!=nil{return e}
+ if size>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
+ count++;w,e:=z.Create(fmt.Sprintf("local/%04d-%s",count,filepath.Base(name)));if e!=nil{return e}
+ if e=poCopy(w,rd,size,nil);e!=nil{return e};log("Anexo local añadido: "+name);return nil
+ }
+ switch strings.ToLower(filepath.Ext(source)){
+ case ".zip":
+ budget:=poMaxBytes
+ if e:=poWalk(source,"",dir,0,&budget,func(entry *zip.File,name string)error{
+ if strings.HasPrefix(filepath.Base(name),"~$"){return nil}
+ rd,e:=entry.Open();if e!=nil{return e};defer rd.Close()
+ return add(name,rd,int64(entry.UncompressedSize64))
+ });e!=nil{return e}
+ case ".xlsx",".xlsm":
+ f,e:=os.Open(source);if e!=nil{return e};defer f.Close();st,e:=f.Stat();if e!=nil{return e};if e=add(source,f,st.Size());e!=nil{return e}
+ default:return fmt.Errorf("Seleccione un Excel o ZIP de Anexos 8 adicionales")
+ }
+ if count==0{return fmt.Errorf("No se encontraron Anexos 8 adicionales en %s",source)}
+ return nil
 }
