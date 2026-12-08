@@ -42,10 +42,10 @@ var tabs [4]uintptr
 var saved [4][3]string
 func switchMode(n int) {
  for i:=range fields {saved[mode][i]=text(fields[i])};mode=n
- names:= [4][3]string{{"1. Excel base vigente","2. ZIP con Anexos N°1","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","2. Referencia de códigos (Excel o ZIP)","3. Excel consolidado"},{"1. Anexo 4 Excel o ZIP","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"},{"1. PO DTPM: URL o ZIP local (vacío = buscar vigente)","2. Referencia de códigos (opcional)","3. Anexo 8 de salida"}}
+ names:= [4][3]string{{"1. Excel base vigente","2. ZIP con Anexos N°1","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","2. Referencia de códigos (Excel o ZIP)","3. Excel consolidado"},{"1. Anexo 4 Excel o ZIP (vacío = descargar PO vigente)","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"},{"1. PO DTPM: URL o ZIP local (vacío = buscar vigente)","2. Referencia de códigos (opcional)","3. Anexo 8 de salida"}}
  for i:=range fields {set(labels[i],names[n][i]);set(fields[i],saved[n][i]);show:=uintptr(5);for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
  for i,v:=range tabs {state:=uintptr(0);if i==n{state=1};send.Call(v,0xF1,state,0)}
- set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8","DESCARGAR Y PROCESAR PO"}[n]);set(logBox,"");updateOutput()
+ set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)","DESCARGAR Y PROCESAR PO"}[n]);set(logBox,"");updateOutput()
 }
 type processResult struct { message, folder string; ok bool }
 var results = make(chan processResult, 1)
@@ -146,7 +146,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 		}
 		if id == 104 {
 			a, b, c := text(fields[0]), text(fields[1]), text(fields[2])
-			if (mode!=3 && a == "") || (mode==0 && b == "") || c == "" {
+			if (mode!=3 && mode!=2 && a == "") || (mode==0 && b == "") || c == "" {
 				msg("Seleccione los archivos requeridos.", 0x30)
 				return 0
 			}
@@ -162,7 +162,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 			set(logBox, "")
 			go func() {
-				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else if mode==3 {e=processPO(a,b,c,outputMode,overwrite,logger)} else {e=processDepartureOutput(a,c,mode==2,outputMode,overwrite,logger,b)}
+				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; var e error; if mode==0 {e=process(a,b,c,logger)} else if mode==3 || (mode==2 && strings.TrimSpace(a)=="") {e=processPO(a,b,c,outputMode,overwrite,logger)} else {e=processDepartureOutput(a,c,mode==2,outputMode,overwrite,logger,b)}
 				s := "Actualización completada: " + c
 				if errors.Is(e,context.Canceled){s="Proceso cancelado. Los archivos ya guardados se conservan."}else if e != nil {
 					s = "ERROR: " + e.Error()
