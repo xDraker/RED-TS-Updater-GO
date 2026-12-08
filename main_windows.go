@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+ "archive/zip"
+ "io"
  "context"
  "errors"
 	"os"
@@ -33,6 +35,8 @@ var zipButton uintptr
 var zipEnabled=true
 var poProducts=[2]bool{true,true}
 var poChecks [2]uintptr
+var auto8 bool
+var auto8Check uintptr
 func wantsZip()bool{return zipEnabled&&(mode==3||mode!=0&&outputMode!=0)}
 func outputExt()string{if wantsZip(){return ".zip"};return ".xlsx"}
 var outputButtons [3]uintptr
@@ -40,6 +44,7 @@ func updateOutput(){
  for i,v:=range outputButtons{show:=uintptr(0);if mode!=0{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if i==outputMode{state=1};send.Call(v,0xF1,state,0)}
  show:=uintptr(0);if mode==3||mode!=0&&outputMode!=0{show=5};user.NewProc("ShowWindow").Call(zipButton,show);state:=uintptr(0);if zipEnabled{state=1};send.Call(zipButton,0xF1,state,0)
  for i,v:=range poChecks{show:=uintptr(0);if mode==3{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if poProducts[i]{state=1};send.Call(v,0xF1,state,0)}
+ show8:=uintptr(0);checked8:=uintptr(0);if mode==1{show8=5;if auto8{checked8=1;set(labels[0],"1. PO vigente DTPM (descarga automática)");enable.Call(fields[0],0);enable.Call(buttons[0],0)}else{set(labels[0],"1. Anexo 8 Excel o ZIP");enable.Call(fields[0],1);enable.Call(buttons[0],1)}}else{enable.Call(fields[0],1);enable.Call(buttons[0],1)};user.NewProc("ShowWindow").Call(auto8Check,show8);send.Call(auto8Check,0xF1,checked8,0)
  set(labels[2],"3. Archivo de salida ("+outputExt()+")");if v:=text(fields[2]);v!=""{ext:=filepath.Ext(v);if strings.EqualFold(ext,".xlsx")||strings.EqualFold(ext,".zip"){set(fields[2],strings.TrimSuffix(v,ext)+outputExt())}}
 }
 func pickFolder()string{var b [32768]uint16;type browse struct{owner,root,display,title uintptr;flags uint32;callback,param uintptr;image int32};x:=browse{owner:window,display:uintptr(unsafe.Pointer(&b[0])),title:ptr("Seleccione carpeta de salida"),flags:0x41};shell:=syscall.NewLazyDLL("shell32.dll");p,_,_:=shell.NewProc("SHBrowseForFolderW").Call(uintptr(unsafe.Pointer(&x)));if p==0{return ""};defer syscall.NewLazyDLL("ole32.dll").NewProc("CoTaskMemFree").Call(p);v,_,_:=shell.NewProc("SHGetPathFromIDListW").Call(p,uintptr(unsafe.Pointer(&b[0])));if v==0{return ""};return syscall.UTF16ToString(b[:])}
@@ -153,7 +158,8 @@ func wnd(h, m, w, l uintptr) uintptr {
             if id==105 {stopRequested.Store(true);enable.Call(stopButton,0);appendLog("Cancelación solicitada; esperando punto seguro...")}
 			return 0
 		}
-		if id==305||id==306{poProducts[id-305]=!poProducts[id-305];updateOutput();return 0}
+		if id==307&&mode==1{auto8=!auto8;updateOutput();return 0}
+ if id==305||id==306{poProducts[id-305]=!poProducts[id-305];updateOutput();return 0}
  if id==304{zipEnabled=!zipEnabled;updateOutput();return 0}
  if id>=301&&id<=303&&mode!=0{outputMode=id-301;updateOutput();return 0}
         if id>=201 && id<=204 {switchMode(id-201);return 0}
@@ -168,7 +174,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 		if id == 104 {
 			a, b, c := text(fields[0]), text(fields[1]), text(fields[2])
 			if mode==3&&!poProducts[0]&&!poProducts[1]{msg("Seleccione al menos un producto.",0x30);return 0}
- if (mode==1 && a == "") || c == "" {
+ if (mode==1 && !auto8 && a == "") || c == "" {
 				msg("Seleccione los archivos requeridos.", 0x30)
 				return 0
 			}
@@ -182,14 +188,14 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 			stopRequested.Store(false)
             busy = true
-            enable.Call(stopButton,1);enable.Call(zipButton,0);for _,v:=range poChecks{enable.Call(v,0)}
+            enable.Call(auto8Check,0);enable.Call(stopButton,1);enable.Call(zipButton,0);for _,v:=range poChecks{enable.Call(v,0)}
 			for _, v := range append(append(append(buttons[:],tabs[:]...),outputButtons[:]...),fields[:]...) {
 				enable.Call(v, 0)
 			}
 			set(logBox, "")
 			go func() {
 				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; dest:=c;if mode!=0&&outputMode==1{dest=strings.TrimSuffix(c,filepath.Ext(c))+" - por unidad"}; var e error
-                run:=func(target string)error{if mode==0{if a==""{return processPO1(b,target,logger)};if strings.TrimSpace(b)==""{return updatePO1(a,target,logger)};return process(a,b,target,logger)};if mode==3||(mode==2&&strings.TrimSpace(a)==""){return processPO(a,b,target,outputMode,overwrite,logger,mode==2)};return processDepartureOutput(a,target,mode==2,outputMode,overwrite,logger,b)}
+                run:=func(target string)error{if mode==0{if a==""{return processPO1(b,target,logger)};if strings.TrimSpace(b)==""{return updatePO1(a,target,logger)};return process(a,b,target,logger)};if mode==1&&auto8{return processAuto8(b,target,outputMode,overwrite,logger)};if mode==3||(mode==2&&strings.TrimSpace(a)==""){return processPO(a,b,target,outputMode,overwrite,logger,mode==2)};return processDepartureOutput(a,target,mode==2,outputMode,overwrite,logger,b)}
                 if mode==3{dest=c;if !wantsZip(){dest=strings.TrimSuffix(c,filepath.Ext(c))+" - PO"};e=integratedPO(a,b,dest,outputMode,overwrite,wantsZip(),poProducts,logger)}else if wantsZip(){dest=c;e=compressedOutput(c,overwrite,func(dir string)error{target:=filepath.Join(dir,"Anexos 8 consolidado.xlsx");if outputMode==1{target=dir};return run(target)})}else{e=run(dest)}
 				s := "Actualización completada: " + dest
 				if errors.Is(e,context.Canceled){s="Proceso cancelado. Los archivos ya guardados se conservan."}else if e != nil {
@@ -215,11 +221,12 @@ func wnd(h, m, w, l uintptr) uintptr {
         s:=result.message
 		appendLog(s)
 		busy = false
-        enable.Call(stopButton,0);enable.Call(zipButton,1);for _,v:=range poChecks{enable.Call(v,1)}
+        enable.Call(auto8Check,1);enable.Call(stopButton,0);enable.Call(zipButton,1);for _,v:=range poChecks{enable.Call(v,1)}
 		for _, v := range append(append(append(buttons[:],tabs[:]...),outputButtons[:]...),fields[:]...) {
 			enable.Call(v, 1)
 		}
-		flags := uintptr(0x40)
+		updateOutput()
+ flags := uintptr(0x40)
 		if strings.HasPrefix(s, "ERROR") {
 			flags = 0x10
 		}
@@ -284,6 +291,7 @@ func main() {
 	}
 	for i,n:=range []string{"Consolidado","Por unidad","Ambos"}{outputButtons[i]=control("BUTTON",n,0x1003,20+i*265,290,250,32,301+i)}
  zipButton=control("BUTTON","Comprimir archivos de salida en ZIP",0x0003,24,338,500,25,304)
+ auto8Check=control("BUTTON","Descargar Anexos 8 vigentes desde DTPM (U2 a U5)",3,24,368,760,25,307)
  poChecks[0]=control("BUTTON","Generar horarios RED/TS (Anexo 1)",3,24,368,370,25,305)
  poChecks[1]=control("BUTTON","Generar Anexo 8",3,410,368,380,25,306)
  buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 422, 520, 45, 104)
@@ -318,4 +326,24 @@ func integratedPO(source,reference,dest string,output int,overwrite,compress boo
  if e=os.MkdirAll(filepath.Dir(dest),0755);e!=nil{return e}
  stage,e:=os.MkdirTemp(filepath.Dir(dest),"redts-integral-*");if e!=nil{return e};defer os.RemoveAll(stage)
  if e=run(stage);e!=nil{return e};if e=checkStop();e!=nil{return e};return os.Rename(stage,dest)
+}
+
+func processAuto8(reference,dest string,output int,overwrite bool,log func(string))error{
+ dir,e:=os.MkdirTemp("","redts-auto8-*");if e!=nil{return e};defer os.RemoveAll(dir)
+ archive,e:=poDownload("",dir,log);if e!=nil{return e}
+ selected:=filepath.Join(dir,"anexos8.zip")
+ f,e:=os.Create(selected);if e!=nil{return e}
+ z:=zip.NewWriter(f);found:=map[string]bool{};budget:=poMaxBytes
+ e=poWalk(archive,"",dir,0,&budget,func(entry *zip.File,name string)error{
+ u:=poUnit(name);if (u!="2"&&u!="3"&&u!="4"&&u!="5")||poAnnex(name)!=8{return nil}
+ if found[u]{return fmt.Errorf("U%s: Anexo 8 duplicado",u)}
+ if entry.UncompressedSize64>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
+ rd,e:=entry.Open();if e!=nil{return e};defer rd.Close()
+ w,e:=z.Create("U"+u+" - Anexo 8"+filepath.Ext(name));if e!=nil{return e}
+ if e=poCopy(w,io.Reader(rd),int64(entry.UncompressedSize64),nil);e!=nil{return e}
+ found[u]=true;log("Seleccionado: "+name);return nil
+ })
+ ce:=z.Close();fe:=f.Close();if e!=nil{return e};if ce!=nil{return ce};if fe!=nil{return fe}
+ for _,u:=range []string{"2","3","4","5"}{if !found[u]{return fmt.Errorf("Falta Anexo 8 de U%s en PO vigente",u)}}
+ return processDepartureOutput(selected,dest,false,output,overwrite,log,reference)
 }
