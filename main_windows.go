@@ -48,10 +48,15 @@ var mode int
 var labels [3]uintptr
 var tabs [4]uintptr
 var saved [4][3]string
+var outputFolder string
+var outputNames [4]string
+func defaultOutputName(n int) string {return []string{"Horarios RED-TS actualizado ","Anexos 8 consolidado ","Anexo 8 convertido ","PO DTPM procesado "}[n]+time.Now().Format("2006-01-02")}
+func rememberOutput(){v:=strings.TrimSpace(text(fields[2]));if v==""{return};outputFolder=filepath.Dir(v);name:=filepath.Base(v);ext:=filepath.Ext(name);if strings.EqualFold(ext,".xlsx")||strings.EqualFold(ext,".zip"){name=strings.TrimSuffix(name,ext)};outputNames[mode]=name}
+func tabOutput()string{name:=outputNames[mode];if name==""{name=defaultOutputName(mode)};return filepath.Join(outputFolder,name+outputExt())}
 func switchMode(n int) {
- destination:=text(fields[2]);for i:=0;i<2;i++ {saved[mode][i]=text(fields[i])};mode=n
+ rememberOutput();for i:=0;i<2;i++ {saved[mode][i]=text(fields[i])};mode=n
  names:= [4][3]string{{"1. Excel base vigente (opcional)","2. ZIP Anexos 1 (vacío = descargar PO)","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","2. Referencia de códigos (Excel o ZIP)","3. Excel consolidado"},{"1. Anexo 4 Excel o ZIP (vacío = descargar PO vigente)","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"},{"1. PO DTPM: URL o ZIP local (vacío = buscar vigente)","2. Referencia de códigos (opcional)","3. Anexo 8 de salida"}}
- for i:=range fields {set(labels[i],names[n][i]);if i==2{set(fields[i],destination)}else{set(fields[i],saved[n][i])};show:=uintptr(5);for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
+ for i:=range fields {set(labels[i],names[n][i]);if i==2{if outputFolder!=""{set(fields[i],tabOutput())}else{set(fields[i],"")}}else{set(fields[i],saved[n][i])};show:=uintptr(5);for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
  for i,v:=range tabs {state:=uintptr(0);if i==n{state=1};send.Call(v,0xF1,state,0)}
  set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)","DESCARGAR Y PROCESAR PO"}[n]);set(logBox,"");updateOutput()
 }
@@ -101,7 +106,7 @@ func pick(i int) string {
 	b := make([]uint16, 32768)
 	if !(mode==3&&i==0&&strings.HasPrefix(strings.ToLower(text(fields[i])),"https://")) {copy(b, syscall.StringToUTF16(text(fields[i])))}
 	if i==2 && strings.TrimSpace(text(fields[i]))=="" {
-        name:=[]string{"Horarios RED-TS actualizado ","Anexos 8 consolidado ","Anexo 8 convertido ","PO DTPM - Anexos 8 "}[mode]+time.Now().Format("2006-01-02")+".xlsx"
+        name:=tabOutput()
         copy(b,syscall.StringToUTF16(name))
     }
     filter := "Excel (*.xlsx)\x00*.xlsx\x00\x00"
@@ -156,9 +161,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			i := id - 101
 			if p := pick(i); p != "" {
 				set(fields[i], p)
-				if i == 0 && text(fields[2]) == "" {
-					set(fields[2], filepath.Join(filepath.Dir(p), []string{"Horarios RED-TS actualizado ","Anexos 8 consolidado ","Anexo 8 convertido ","PO DTPM - Anexos 8 "}[mode]+time.Now().Format("2006-01-02")+".xlsx"))
-				}
+				if i==2{rememberOutput()}else if i==0&&text(fields[2])==""{if outputFolder==""{outputFolder=filepath.Dir(p)};set(fields[2],tabOutput())}
 			}
 			return 0
 		}
@@ -170,6 +173,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 				return 0
 			}
 			c=strings.TrimSpace(c)
+ rememberOutput()
  if !strings.EqualFold(filepath.Ext(c),outputExt()){msg("Seleccione un archivo de salida con extensión "+outputExt()+".",0x30);return 0}
  if st,e:=os.Stat(c);e==nil&&st.IsDir(){msg("El destino debe ser un archivo Excel, no una carpeta.",0x30);return 0}
  overwrite:=false
