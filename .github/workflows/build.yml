@@ -65,5 +65,7 @@ jobs:
             RED-TS-Updater-v2.4.0-preview.exe
             SHA256SUMS.txt
             LICENSE
+            AI-ASSISTANCE.md
+            assets/ai-label_banner-assisted-by-ai_es.svg
           if-no-files-found: error
           retention-days: 30
