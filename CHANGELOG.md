@@ -5,6 +5,7 @@
 Versión de desarrollo; no validada para producción.
 
 ### Añadido
+- Licencia MIT para el código propio y aviso de autoría.
 - Descarga del PO vigente desde DTPM y lectura de ZIP anidados.
 - Generación de horarios RED/TS (Anexo 1) y Anexos 8 desde una descarga.
 - Descarga selectiva de Anexos 8 originales U2–U5 y opción de incluirlos en la conversión Anexo 4 → 8.
