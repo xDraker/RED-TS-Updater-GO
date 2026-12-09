@@ -5,6 +5,7 @@
 Versión de desarrollo; no validada para producción.
 
 ### Añadido
+- Declaración de desarrollo con asistencia de IA y etiqueta oficial AI Label (CC0).
 - Licencia MIT para el código propio y aviso de autoría.
 - Descarga del PO vigente desde DTPM y lectura de ZIP anidados.
 - Generación de horarios RED/TS (Anexo 1) y Anexos 8 desde una descarga.
