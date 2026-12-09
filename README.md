@@ -7,6 +7,7 @@
 ![Go](https://img.shields.io/badge/Go-1.23.2-00ADD8?logo=go&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)
 ![Version](https://img.shields.io/badge/versión-2.4.0%20preview-orange)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Portable](https://img.shields.io/badge/distribución-portable-2ea44f)
 
 Aplicación de escritorio para actualizar y consolidar los horarios de operación de RED-TS a partir de un Excel base vigente y los Anexos N.º 1 distribuidos en un archivo ZIP.
@@ -156,3 +157,9 @@ Herramienta de apoyo operacional independiente; no constituye una aplicación of
 - Referencias adicionales de códigos visibles en modo manual; recuperación oficial de equivalencias.
 - Horarios RED/TS y Anexos 8 desde una descarga del PO; ZIP opcional y nombres independientes por pestaña.
 - Consulte [CHANGELOG.md](CHANGELOG.md). Validación integral pendiente.
+
+## Licencia
+
+Copyright (c) 2026 xDraker. El código propio de RED/TS Updater GO se distribuye bajo la [licencia MIT](LICENSE). Las dependencias y otros componentes de terceros conservan sus respectivas licencias y avisos.
+
+RED/TS Updater es una herramienta independiente, no oficial ni afiliada al DTPM. La licencia del software no concede derechos sobre los datos operacionales, documentos, marcas ni otros recursos de terceros. El software se proporciona sin garantías, conforme a la licencia MIT.
