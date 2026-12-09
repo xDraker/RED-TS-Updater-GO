@@ -2,6 +2,10 @@
   <img src="assets/logo.png" alt="RED/TS Updater" width="240">
 </p>
 
+<p align="center">
+  <a href="https://ai-label.org/index_es.html"><img src="assets/ai-label_banner-assisted-by-ai_es.svg" alt="Con asistencia de IA" width="240"></a>
+</p>
+
 # RED-TS Updater GO
 
 ![Go](https://img.shields.io/badge/Go-1.23.2-00ADD8?logo=go&logoColor=white)
@@ -163,3 +167,11 @@ Herramienta de apoyo operacional independiente; no constituye una aplicación of
 Copyright (c) 2026 xDraker. El código propio de RED/TS Updater GO se distribuye bajo la [licencia MIT](LICENSE). Las dependencias y otros componentes de terceros conservan sus respectivas licencias y avisos.
 
 RED/TS Updater es una herramienta independiente, no oficial ni afiliada al DTPM. La licencia del software no concede derechos sobre los datos operacionales, documentos, marcas ni otros recursos de terceros. El software se proporciona sin garantías, conforme a la licencia MIT.
+
+## Desarrollo con asistencia de inteligencia artificial
+
+RED/TS Updater GO es desarrollado bajo la dirección de xDraker con asistencia de inteligencia artificial, principalmente ChatGPT de OpenAI. La asistencia incluye generación y revisión de código, resolución de errores, diseño de interfaz, documentación y automatización. Los requisitos y decisiones del proyecto están bajo supervisión humana; la validación funcional continúa en curso.
+
+El proyecto adopta la etiqueta **Con asistencia de IA** de [AI Label](https://ai-label.org/index_es.html). El símbolo original se distribuye bajo CC0, independientemente de la licencia MIT del código propio.
+
+#conAsistenciaDeIA
