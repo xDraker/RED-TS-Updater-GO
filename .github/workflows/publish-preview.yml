@@ -1,0 +1,31 @@
+name: Publish v2.1.2 preview
+on:
+  push:
+    branches: [feature/anexos-v2.1]
+    paths: ['.github/workflows/publish-preview.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retrieve original build
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47642724453
+          name: RED-TS-Updater-GO-v2.1.2-win-x64
+          path: dist
+      - name: Verify exact executable
+        run: |
+          cd dist
+          echo '3225b26dd3247d030a8bef34b9f7af84880f01eec4fb13edb6cbe15efead63e7  RED-TS-Updater.exe' | sha256sum -c -
+          sha256sum -c SHA256SUMS.txt
+          zip RED-TS-Updater-GO-v2.1.2-win-x64.zip RED-TS-Updater.exe SHA256SUMS.txt
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create v2.1.2 dist/RED-TS-Updater-GO-v2.1.2-win-x64.zip dist/SHA256SUMS.txt --target ee8a9ac819ddffee70f31b36500f65ce91e2e45b --prerelease --title "RED-TS Updater GO v2.1.2 (Preview)" --notes "Compilación original de Actions 47642724453. SHA-256 verificado. Ejecutable sin firma Authenticode; Chrome ha mostrado una advertencia de seguridad. Análisis antivirus y validación funcional pendientes. No recomendado para producción."

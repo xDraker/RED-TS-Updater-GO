@@ -1,8 +1,17 @@
+<p align="center">
+  <img src="assets/logo.png" alt="RED/TS Updater" width="240">
+</p>
+
+<p align="center">
+  <a href="https://ai-label.org/index_es.html"><img src="assets/ai-label_banner-assisted-by-ai_es.svg" alt="Con asistencia de IA" width="240"></a>
+</p>
+
 # RED-TS Updater GO
 
-![Go](https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white)
+![Go](https://img.shields.io/badge/Go-1.23.2-00ADD8?logo=go&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/versión-2.0.0%20preliminar-orange)
+![Version](https://img.shields.io/badge/versión-2.4.0%20preview-orange)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Portable](https://img.shields.io/badge/distribución-portable-2ea44f)
 
 Aplicación de escritorio para actualizar y consolidar los horarios de operación de RED-TS a partir de un Excel base vigente y los Anexos N.º 1 distribuidos en un archivo ZIP.
@@ -11,14 +20,25 @@ Reimplementada en Go con interfaz gráfica nativa Win32 y Excelize, con el objet
 
 ## Descarga
 
-[**Descargar desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions/runs/47537941017)
+[**Descargar desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions)
 
-En la sección **Artifacts**, descarga `RED-TS-Updater-GO-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
+En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.4.0-preview-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater-v2.4.0-preview.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
 
-> Versión preliminar: la compilación y las pruebas unitarias finalizaron correctamente. La validación integral con anexos reales y la interfaz en Windows siguen pendientes.
+> Versión 2.4.0 (preview): compilación y validación de esta versión pendientes de confirmación.
+
+## Módulos disponibles (v2.4.0)
+
+- Anexo 1: actualización de horarios.
+- Anexo 8: consolidación de itinerarios originales y convertidos.
+- Anexo 4 → 8: conversión de salidas comerciales.
+- PO DTPM: descarga y procesamiento mixto del PO Consolidado vigente.
+- Para Anexos 8: salida consolidada, por unidad o ambas.
 
 ## Características
 
+- Cancelación controlada mediante el botón DETENER PROCESO; los archivos ya guardados se conservan.
+
+- Apertura automática de la carpeta de salida al completar el proceso.
 - Ejecutable único para Windows x64, sin consola ni instalador.
 - No requiere Go, Python, .NET ni Microsoft Excel en el equipo de destino.
 - Lectura de anexos XLSX/XLSM directamente desde ZIP.
@@ -29,9 +49,36 @@ En la sección **Artifacts**, descarga `RED-TS-Updater-GO-win-x64`, descomprime 
 - Detección de claves duplicadas y registros incompletos.
 - Registro de procesamiento y generación de hojas de control y cambios.
 
+## Descarga automática desde Anexo 4 → 8
+
+En la pestaña **Anexo 4 → 8**, dejar vacío el campo de origen, seleccionar el destino y pulsar **CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)**. El programa descargará el ZIP consolidado vigente, pero procesará únicamente los Anexos 4 de las unidades distintas de U2, U3, U4 y U5. El módulo PO DTPM conserva el procesamiento mixto de todas las unidades. Si se selecciona un Excel o ZIP local, se mantiene la conversión manual de Anexo 4.
+
+## PO Consolidado DTPM
+
+1. Abrir la pestaña **PO DTPM**.
+2. Dejar vacío el origen (o pegar https://www.dtpm.cl/index.php/programa-de-operacion) para buscar el enlace **Consolidado PO vigente**. Como alternativa, pegar una URL HTTPS directa al ZIP oficial del DTPM o seleccionar el ZIP local.
+3. Opcionalmente, seleccionar una referencia adicional de códigos.
+4. Elegir Consolidado, Por unidad o Ambos y seleccionar el destino.
+5. Pulsar **DESCARGAR Y PROCESAR PO**.
+
+| Unidad | Anexo utilizado |
+| --- | --- |
+| U2, U3, U4, U5 | Anexo 8 original |
+| Demás unidades | Anexo 4 convertido a Anexo 8 |
+
+Se ignoran los anexos no aplicables; se recuperan equivalencias de los Anexos 1 y los anexos seleccionados, además de la referencia opcional. El programa rechaza duplicados y anexos requeridos ausentes para las unidades reconocidas en el ZIP. Si faltara una unidad completa del archivo, será necesario contrastar con la publicación oficial. No se sustituye un Anexo 8 faltante por un Anexo 4.
+
+Se admiten archivos XLSX/XLSM y ZIP anidados. El ZIP descargado y los ZIP intermedios son temporales; no se modifica el archivo local. Se conserva el flujo de cancelación, el formato del generador de itinerarios y la apertura de la carpeta de salida. Solo se aceptan descargas HTTPS de dtpm.cl y www.dtpm.cl. La compatibilidad con la estructura y encabezados del ZIP real requiere validación.
+
+## Referencias de códigos de servicio
+
+Se recuperan también códigos desde las hojas de itinerarios del propio Anexo 8. Si quedan servicios sin equivalencia única, se registra una advertencia antes de exportar y se incluye la hoja Control códigos.
+
+En Anexo 8 y Anexo 4 → 8 se puede seleccionar un Excel o ZIP de referencia con Unidad, Código TS y Código Usuario. Las equivalencias ambiguas o ausentes no se inventan. También se leen las cabeceras de itinerarios oficiales.
+
 ## Uso
 
-1. Ejecutar `RED-TS-Updater.exe`.
+1. Ejecutar `RED-TS-Updater-v2.4.0-preview.exe`.
 2. Seleccionar el Excel base vigente (.xlsx).
 3. Seleccionar el ZIP con los Anexos N.º 1.
 4. Indicar el archivo Excel de salida.
@@ -73,8 +120,8 @@ go test ./...
 $env:CGO_ENABLED = "0"
 $env:GOOS = "windows"
 $env:GOARCH = "amd64"
-go build -trimpath -ldflags "-s -w -H=windowsgui" -o RED-TS-Updater.exe .
-Get-FileHash RED-TS-Updater.exe -Algorithm SHA256
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o RED-TS-Updater-v2.4.0-preview.exe .
+Get-FileHash RED-TS-Updater-v2.4.0-preview.exe -Algorithm SHA256
 ```
 
 ## Estructura del proyecto
@@ -83,6 +130,8 @@ Get-FileHash RED-TS-Updater.exe -Algorithm SHA256
 RED-TS-Updater-GO/
 ├── main_windows.go   # Interfaz gráfica Win32
 ├── engine.go         # Lectura, consolidación y comparación
+├── po_dtpm.go        # Descarga y selección de anexos del PO Consolidado
+├── po_dtpm_test.go   # Pruebas de selección y consolidación mixta
 ├── output.go         # Generación del Excel actualizado
 ├── engine_test.go    # Pruebas unitarias
 ├── go.mod            # Dependencias
@@ -97,7 +146,7 @@ El [Pull Request #1](https://github.com/xDraker/RED-TS-Updater-GO/pull/1) incorp
 
 - Pendiente validar resultados con anexos operacionales reales, incluidos traslados entre unidades.
 - Pendiente verificar el reemplazo de archivos de salida existentes.
-- La interfaz preliminar no incluye arrastrar y soltar ni apertura automática de la carpeta de destino.
+- La interfaz preliminar no incluye arrastrar y soltar.
 - No se ha declarado una versión estable ni publicado un release oficial.
 
 ## Proyecto original
@@ -105,3 +154,24 @@ El [Pull Request #1](https://github.com/xDraker/RED-TS-Updater-GO/pull/1) incorp
 Migración del [RED-TS Updater en C#/.NET](https://github.com/xDraker/RED-TS-Updater) a Go. El repositorio original se conserva como respaldo.
 
 Herramienta de apoyo operacional independiente; no constituye una aplicación oficial de RED Movilidad.
+
+## Novedades de 2.4.0 Preview
+
+- Descarga automática de Anexos 8 U2–U5 y opción de incluirlos en la conversión mixta.
+- Referencias adicionales de códigos visibles en modo manual; recuperación oficial de equivalencias.
+- Horarios RED/TS y Anexos 8 desde una descarga del PO; ZIP opcional y nombres independientes por pestaña.
+- Consulte [CHANGELOG.md](CHANGELOG.md). Validación integral pendiente.
+
+## Licencia
+
+Copyright (c) 2026 xDraker. El código propio de RED/TS Updater GO se distribuye bajo la [licencia MIT](LICENSE). Las dependencias y otros componentes de terceros conservan sus respectivas licencias y avisos.
+
+RED/TS Updater es una herramienta independiente, no oficial ni afiliada al DTPM. La licencia del software no concede derechos sobre los datos operacionales, documentos, marcas ni otros recursos de terceros. El software se proporciona sin garantías, conforme a la licencia MIT.
+
+## Desarrollo con asistencia de inteligencia artificial
+
+RED/TS Updater GO es desarrollado bajo la dirección de xDraker con asistencia de inteligencia artificial, principalmente ChatGPT de OpenAI. La asistencia incluye generación y revisión de código, resolución de errores, diseño de interfaz, documentación y automatización. Los requisitos y decisiones del proyecto están bajo supervisión humana; la validación funcional continúa en curso.
+
+El proyecto adopta la etiqueta **Con asistencia de IA** de [AI Label](https://ai-label.org/index_es.html). El símbolo original se distribuye bajo CC0, independientemente de la licencia MIT del código propio.
+
+#conAsistenciaDeIA

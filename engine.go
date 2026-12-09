@@ -80,6 +80,7 @@ func readRows(f *excelize.File, s string, start int, annex bool) ([]Row, error) 
 	}
 	out := []Row{}
 	for i := start; i <= len(rr); i++ {
+ if e:=checkStop();e!=nil{return nil,e}
 		var r Row
 		for j := 0; j < 7; j++ {
 			c := j + 1
@@ -259,6 +260,7 @@ func process(base, archive, dest string, log func(string)) error {
 	var sources []Source
 	units := map[string]bool{}
 	for _, entry := range z.File {
+ if e:=checkStop();e!=nil{return e}
 		ext := strings.ToLower(filepath.Ext(entry.Name))
 		if ext != ".xlsx" && ext != ".xlsm" {
 			continue
@@ -310,7 +312,8 @@ func process(base, archive, dest string, log func(string)) error {
 	if e = f.SaveAs(name); e != nil {
 		return e
 	}
-	if e = os.Rename(name, dest); e != nil {
+	if e=checkStop();e!=nil{return e}
+ if e = os.Rename(name, dest); e != nil {
 		return e
 	}
 	log(fmt.Sprintf("Registros anteriores: %d | Actualizados: %d | Diferencias: %d", len(old), len(rows), len(changes)))

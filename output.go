@@ -45,11 +45,13 @@ func writeOutput(f *excelize.File, s string, old, rows []Row, sources []Source, 
 		return e
 	}
 	for r := 3; r <= len(rr); r++ {
+ if e:=checkStop();e!=nil{return e}
 		for c := 1; c <= 7; c++ {
 			set(s, c, r, "")
 		}
 	}
 	for i, r := range rows {
+ if e:=checkStop();e!=nil{return e}
 		for j, v := range r {
 			a, _ := excelize.CoordinatesToCellName(j+1, i+3)
 			check(f.SetCellStyle(s, a, a, styles[j]))
@@ -119,6 +121,7 @@ func writeOutput(f *excelize.File, s string, old, rows []Row, sources []Source, 
 	line(ch, 1, "Tipo de cambio", "Unidad (o traslado)", "Código Usuario Servicio", "Sentido", "Tipo Día", "Tramo Horario", "Hora inicio anterior", "Hora término anterior", "Hora inicio nueva", "Hora término nueva")
 	check(f.SetCellStyle(ch, "A1", "J1", header))
 	for i, c := range changes {
+ if e:=checkStop();e!=nil{return e}
 		r := c.New
 		if r == nil {
 			r = c.Old
