@@ -171,5 +171,3 @@ RED/TS Updater es una herramienta independiente, no oficial ni afiliada al DTPM.
 RED/TS Updater GO es desarrollado bajo la dirección de xDraker con asistencia de inteligencia artificial, principalmente ChatGPT de OpenAI. La asistencia incluye generación y revisión de código, resolución de errores, diseño de interfaz, documentación y automatización. Los requisitos y decisiones del proyecto están bajo supervisión humana; la validación funcional continúa en curso.
 
 El proyecto adopta la etiqueta **Con asistencia de IA** de [AI Label](https://ai-label.org/index_es.html). El símbolo original se distribuye bajo CC0, independientemente de la licencia MIT del código propio.
-
-#conAsistenciaDeIA
