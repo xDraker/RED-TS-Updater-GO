@@ -64,5 +64,6 @@ jobs:
           path: |
             RED-TS-Updater-v2.4.0-preview.exe
             SHA256SUMS.txt
+            LICENSE
           if-no-files-found: error
           retention-days: 30
