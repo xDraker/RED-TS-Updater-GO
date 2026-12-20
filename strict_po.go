@@ -1,0 +1,71 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+func integratedPO(source, reference, dest string, output int, overwrite, compress bool, products [2]bool, log func(string)) error {
+	source = strings.TrimSpace(source)
+	dir, e := os.MkdirTemp("", "redts-integral-*")
+	if e != nil {
+		return e
+	}
+	defer os.RemoveAll(dir)
+	archive := source
+	if source == "" || strings.HasPrefix(strings.ToLower(source), "https://") {
+		archive, e = poDownload(source, dir, log)
+		if e != nil {
+			return e
+		}
+	}
+	a, _ := filepath.Abs(archive)
+	b, _ := filepath.Abs(dest)
+	if strings.EqualFold(a, b) {
+		return fmt.Errorf("salida igual al ZIP de origen")
+	}
+	run := func(target string) error {
+		if products[0] {
+			log("Generando horarios RED/TS")
+			if e := processPO1(archive, filepath.Join(target, "Horarios RED-TS.xlsx"), log); e != nil {
+				return e
+			}
+		}
+		if products[1] {
+			log("Generando Anexos 8")
+			p := filepath.Join(target, "Anexos 8 consolidado.xlsx")
+			if output == 1 {
+				p = filepath.Join(target, "Anexos 8 por unidad")
+			}
+			if e := processPO(archive, reference, p, output, overwrite, log); e != nil {
+				return e
+			}
+		}
+		return nil
+	}
+	if compress {
+		return compressedOutput(dest, overwrite, run)
+	}
+	if _, e := os.Stat(dest); e == nil {
+		return fmt.Errorf("la carpeta de salida ya existe: %s; elija otro nombre", dest)
+	} else if !os.IsNotExist(e) {
+		return e
+	}
+	if e = os.MkdirAll(filepath.Dir(dest), 0755); e != nil {
+		return e
+	}
+	stage, e := os.MkdirTemp(filepath.Dir(dest), "redts-integral-*")
+	if e != nil {
+		return e
+	}
+	defer os.RemoveAll(stage)
+	if e = run(stage); e != nil {
+		return e
+	}
+	if e = checkStop(); e != nil {
+		return e
+	}
+	return os.Rename(stage, dest)
+}

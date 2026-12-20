@@ -170,9 +170,7 @@ func processPO(source,reference,dest string,output int,overwrite bool,log func(s
 	var missing []string
 	for u:=range seen{if _,ok:=metas[u];!ok{missing=append(missing,fmt.Sprintf("U%s (Anexo %d)",u,poExpected(u)))}}
 	sort.Strings(missing);if len(missing)>0{return fmt.Errorf("faltan anexos requeridos: %s",strings.Join(missing,", "))}
-	n:=len(all);all=append(all,embedded...)
-	if e:=resolveUsers(all,[]string{reference},log);e!=nil{return e};all=all[:n]
-	if missing:=userIssues(all);len(missing)>0{log(fmt.Sprintf("ADVERTENCIA: %d servicios sin equivalencia única; consulte Control códigos",len(missing)))}
+	if e:=validateUserCodes(all,embedded,[]string{reference},nil,log);e!=nil{return e}
 	sort.SliceStable(all,func(i,j int)bool{for _,k:=range []int{0,1,4,3,5,8}{if all[i][k]!=all[j][k]{return all[i][k]<all[j][k]}};return false})
 	return saveDepartureOutputs(all,meta,metas,dest,true,output,overwrite,log)
 }

@@ -206,6 +206,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; dest:=c;if mode!=0&&outputMode==1{dest=strings.TrimSuffix(c,filepath.Ext(c))+" - por unidad"}; var e error
                 run:=func(target string)error{if mode==0{if a==""{return processPO1(b,target,logger)};if strings.TrimSpace(b)==""{return updatePO1(a,target,logger)};return process(a,b,target,logger)};if mode==1&&auto8{return processAuto8(a,b,target,outputMode,overwrite,logger)};if mode==2&&include8{return processMixed4(a,b,target,outputMode,overwrite,logger)};if mode==3||(mode==2&&strings.TrimSpace(a)==""){return processPO(a,b,target,outputMode,overwrite,logger,mode==2)};return processDepartureOutput(a,target,mode==2,outputMode,overwrite,logger,b)}
                 if mode==3{dest=c;if !wantsZip(){dest=strings.TrimSuffix(c,filepath.Ext(c))+" - PO"};e=integratedPO(a,b,dest,outputMode,overwrite,wantsZip(),poProducts,logger)}else if wantsZip(){dest=c;e=compressedOutput(c,overwrite,func(dir string)error{target:=filepath.Join(dir,"Anexos 8 consolidado.xlsx");if outputMode==1{target=dir};return run(target)})}else{e=run(dest)}
+				e = reportBlockedUserCodes(e, c)
 				s := "Actualización completada: " + dest
 				if errors.Is(e,context.Canceled){s="Proceso cancelado. Los archivos ya guardados se conservan."}else if e != nil {
 					s = "ERROR: " + e.Error()
@@ -319,23 +320,6 @@ func main() {
 		user.NewProc("TranslateMessage").Call(uintptr(unsafe.Pointer(&m)))
 		user.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&m)))
 	}
-}
-
-func integratedPO(source,reference,dest string,output int,overwrite,compress bool,products [2]bool,log func(string))error{
- source=strings.TrimSpace(source)
- dir,e:=os.MkdirTemp("","redts-integral-*");if e!=nil{return e};defer os.RemoveAll(dir)
- archive:=source
- if source==""||strings.HasPrefix(strings.ToLower(source),"https://"){archive,e=poDownload(source,dir,log);if e!=nil{return e}}
- a,_:=filepath.Abs(archive);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al ZIP de origen")}
- run:=func(target string)error{
- if products[0]{log("Generando horarios RED/TS");if e:=processPO1(archive,filepath.Join(target,"Horarios RED-TS.xlsx"),log);e!=nil{return e}}
- if products[1]{log("Generando Anexos 8");p:=filepath.Join(target,"Anexos 8 consolidado.xlsx");if output==1{p=filepath.Join(target,"Anexos 8 por unidad")};if e:=processPO(archive,reference,p,output,overwrite,log);e!=nil{return e}}
- return nil}
- if compress{return compressedOutput(dest,overwrite,run)}
- if _,e:=os.Stat(dest);e==nil{return fmt.Errorf("la carpeta de salida ya existe: %s; elija otro nombre",dest)}else if !os.IsNotExist(e){return e}
- if e=os.MkdirAll(filepath.Dir(dest),0755);e!=nil{return e}
- stage,e:=os.MkdirTemp(filepath.Dir(dest),"redts-integral-*");if e!=nil{return e};defer os.RemoveAll(stage)
- if e=run(stage);e!=nil{return e};if e=checkStop();e!=nil{return e};return os.Rename(stage,dest)
 }
 
 func processAuto8(source,reference,dest string,output int,overwrite bool,log func(string))error{
