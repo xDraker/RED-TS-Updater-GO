@@ -38,6 +38,7 @@ var zipButton uintptr
 var zipEnabled=true
 var poProducts=[2]bool{true,true}
 var poChecks [2]uintptr
+var poRosterLabel, poRosterEdit uintptr
 var auto8 bool
 var auto8Check uintptr
 var include8 bool
@@ -49,6 +50,7 @@ func automaticReference()bool{return mode==3||mode==1&&auto8||mode==2&&(include8
 func updateReference(){show:=uintptr(5);if automaticReference(){show=0};if mode!=0{set(labels[1],"2. Referencia adicional de códigos TS/Usuario (opcional)")};for _,v:=range []uintptr{labels[1],fields[1],buttons[1]}{user.NewProc("ShowWindow").Call(v,show)}}
 func updateOutput(){
  updateReference()
+ showRoster:=uintptr(0);if mode==3{showRoster=5};for _,v:=range []uintptr{poRosterLabel,poRosterEdit}{user.NewProc("ShowWindow").Call(v,showRoster)}
  for i,v:=range outputButtons{show:=uintptr(0);if mode!=0{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if i==outputMode{state=1};send.Call(v,0xF1,state,0)}
  show:=uintptr(0);if mode==3||mode!=0&&outputMode!=0{show=5};user.NewProc("ShowWindow").Call(zipButton,show);state:=uintptr(0);if zipEnabled{state=1};send.Call(zipButton,0xF1,state,0)
  for i,v:=range poChecks{show:=uintptr(0);if mode==3{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if poProducts[i]{state=1};send.Call(v,0xF1,state,0)}
@@ -186,6 +188,8 @@ func wnd(h, m, w, l uintptr) uintptr {
 			a, b, c := text(fields[0]), text(fields[1]), text(fields[2])
  if automaticReference(){b=""}
 			if mode==3&&!poProducts[0]&&!poProducts[1]{msg("Seleccione al menos un producto.",0x30);return 0}
+ var expected []string
+ if mode==3{var err error;expected,err=parsePOInventory(text(poRosterEdit));if err!=nil{msg(err.Error(),0x30);return 0}}
  if (mode==1 && !auto8 && a == "") || c == "" {
 				msg("Seleccione los archivos requeridos.", 0x30)
 				return 0
@@ -200,7 +204,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 			stopRequested.Store(false)
             busy = true
-            enable.Call(include8Check,0);enable.Call(auto8Check,0);enable.Call(stopButton,1);enable.Call(zipButton,0);for _,v:=range poChecks{enable.Call(v,0)}
+            enable.Call(include8Check,0);enable.Call(auto8Check,0);enable.Call(stopButton,1);enable.Call(zipButton,0);enable.Call(poRosterEdit,0);for _,v:=range poChecks{enable.Call(v,0)}
 			for _, v := range append(append(append(buttons[:],tabs[:]...),outputButtons[:]...),fields[:]...) {
 				enable.Call(v, 0)
 			}
@@ -208,7 +212,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			go func() {
 				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; dest:=c;if mode!=0&&outputMode==1{dest=strings.TrimSuffix(c,filepath.Ext(c))+" - por unidad"}; var e error
                 run:=func(target string)error{if mode==0{if a==""{return processPO1(b,target,logger)};if strings.TrimSpace(b)==""{return updatePO1(a,target,logger)};return process(a,b,target,logger)};if mode==1&&auto8{return processAuto8(a,b,target,outputMode,overwrite,logger)};if mode==2&&include8{return processMixed4(a,b,target,outputMode,overwrite,logger)};if mode==3||(mode==2&&strings.TrimSpace(a)==""){return processPO(a,b,target,outputMode,overwrite,logger,mode==2)};return processDepartureOutput(a,target,mode==2,outputMode,overwrite,logger,b)}
-                if mode==3{dest=c;if !wantsZip(){dest=strings.TrimSuffix(c,filepath.Ext(c))+" - PO"};e=integratedPO(a,b,dest,outputMode,overwrite,wantsZip(),poProducts,logger)}else if wantsZip(){dest=c;e=compressedOutput(c,overwrite,func(dir string)error{target:=filepath.Join(dir,"Anexos 8 consolidado.xlsx");if outputMode==1{target=dir};return run(target)})}else{e=run(dest)}
+                if mode==3{dest=c;if !wantsZip(){dest=strings.TrimSuffix(c,filepath.Ext(c))+" - PO"};e=integratedPO(a,b,dest,outputMode,overwrite,wantsZip(),poProducts,logger,expected)}else if wantsZip(){dest=c;e=compressedOutput(c,overwrite,func(dir string)error{target:=filepath.Join(dir,"Anexos 8 consolidado.xlsx");if outputMode==1{target=dir};return run(target)})}else{e=run(dest)}
 				e = reportBlockedUserCodes(e, c)
 				s := "Actualización completada: " + dest
 				if errors.Is(e,context.Canceled){s="Proceso cancelado. Los archivos ya guardados se conservan."}else if e != nil {
@@ -234,7 +238,7 @@ func wnd(h, m, w, l uintptr) uintptr {
         s:=result.message
 		appendLog(s)
 		busy = false
-        enable.Call(include8Check,1);enable.Call(auto8Check,1);enable.Call(stopButton,0);enable.Call(zipButton,1);for _,v:=range poChecks{enable.Call(v,1)}
+        enable.Call(include8Check,1);enable.Call(auto8Check,1);enable.Call(stopButton,0);enable.Call(zipButton,1);enable.Call(poRosterEdit,1);for _,v:=range poChecks{enable.Call(v,1)}
 		for _, v := range append(append(append(buttons[:],tabs[:]...),outputButtons[:]...),fields[:]...) {
 			enable.Call(v, 1)
 		}
@@ -302,7 +306,9 @@ func main() {
 		fields[i] = control("EDIT", "", 0x800000|0x80, 20, y+24, 650, 28, 0)
 		buttons[i] = control("BUTTON", "Examinar...", 0, 680, y+24, 130, 28, 101+i)
 	}
-	for i,n:=range []string{"Consolidado","Por unidad","Ambos"}{outputButtons[i]=control("BUTTON",n,0x1003,20+i*265,290,250,32,301+i)}
+	poRosterLabel=control("STATIC","2. Unidades esperadas de una nómina externa (ej. U2,U8; vacío = automático/parcial)",0,20,140,790,20,0)
+ poRosterEdit=control("EDIT","",0x800000|0x10000|0x80,20,164,790,28,309)
+ for i,n:=range []string{"Consolidado","Por unidad","Ambos"}{outputButtons[i]=control("BUTTON",n,0x1003,20+i*265,290,250,32,301+i)}
  zipButton=control("BUTTON","Comprimir archivos de salida en ZIP",0x0003,24,338,500,25,304)
  include8Check=control("BUTTON","Incluir Anexos 8 originales de U2 a U5",3,24,368,760,25,308)
  auto8Check=control("BUTTON","Descargar Anexos 8 vigentes desde DTPM (U2 a U5)",3,24,368,760,25,307)

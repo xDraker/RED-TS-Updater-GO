@@ -83,18 +83,23 @@ func poCopy(dst io.Writer,src io.Reader,limit int64,log func(string))error{
 		if e==io.EOF{return nil};if e!=nil{return e}
 	}
 }
-func poDownload(source,dir string,log func(string))(string,error){
+func poDownload(source, dir string, log func(string)) (string, error) {
+	archive, _, err := downloadPO(source, dir, log)
+	return archive, err
+}
+
+func downloadPO(source,dir string,log func(string))(string,string,error){
 	ctx,cancel:=context.WithCancel(context.Background());defer cancel()
 	go func(){t:=time.NewTicker(150*time.Millisecond);defer t.Stop();for{select{case <-ctx.Done():return;case <-t.C:if checkStop()!=nil{cancel();return}}}}()
 	client:=poClient()
-	if source==""||source==poPage||source==poAlternatePage{var e error;source,e=discoverPO(ctx,client,log);if e!=nil{return "",e}}
-	u,e:=url.Parse(source);if e!=nil||!poOfficial(u)||!strings.EqualFold(path.Ext(u.Path),".zip"){return "",fmt.Errorf("URL de ZIP oficial inválida")}
+	if source==""||source==poPage||source==poAlternatePage{var e error;source,e=discoverPO(ctx,client,log);if e!=nil{return "","",e}}
+	u,e:=url.Parse(source);if e!=nil||!poOfficial(u)||!strings.EqualFold(path.Ext(u.Path),".zip"){return "","",fmt.Errorf("URL de ZIP oficial inválida")}
 	log("Descargando "+source)
-	resp,e:=poGet(ctx,client,source);if e!=nil{return "",e};defer resp.Body.Close()
-	if resp.ContentLength>poMaxBytes{return "",fmt.Errorf("ZIP demasiado grande")}
-	p:=filepath.Join(dir,"PO-consolidado.zip");f,e:=os.Create(p);if e!=nil{return "",e}
-	e=poCopy(f,resp.Body,poMaxBytes,log);closeErr:=f.Close();if e!=nil{return "",e};if closeErr!=nil{return "",closeErr}
-	return p,nil
+	resp,e:=poGet(ctx,client,source);if e!=nil{return "","",e};defer resp.Body.Close()
+	if resp.ContentLength>poMaxBytes{return "","",fmt.Errorf("ZIP demasiado grande")}
+	p:=filepath.Join(dir,"PO-consolidado.zip");f,e:=os.Create(p);if e!=nil{return "","",e}
+	e=poCopy(f,resp.Body,poMaxBytes,log);closeErr:=f.Close();if e!=nil{return "","",e};if closeErr!=nil{return "","",closeErr}
+	return p,resp.Request.URL.String(),nil
 }
 
 func poNumber(s string) string {
@@ -113,18 +118,19 @@ func poExpected(unit string) int {
 
 // Walk ZIPs without extracting arbitrary member paths to disk. Nested archives
 // use generated temporary files, limited in depth and total expanded ZIP size.
-func poWalk(archive,prefix,dir string,depth int,budget *int64,visit func(*zip.File,string)error)error{
+func poWalk(archive,prefix,dir string,depth int,budget *int64,visit func(*zip.File,string)error, observe ...func(string))error{
 	if depth>4{return fmt.Errorf("ZIP anidado demasiado profundo")}
 	z,e:=zip.OpenReader(archive);if e!=nil{return e};defer z.Close()
 	for _,entry:=range z.File{
 		if e:=checkStop();e!=nil{return e}
 		name:=prefix+strings.ReplaceAll(entry.Name,"\\","/")
+		for _, f:=range observe{f(name)}
 		if entry.FileInfo().IsDir()||strings.HasPrefix(path.Base(name),"~$"){continue}
 		switch strings.ToLower(path.Ext(name)){
 		case ".zip":
 			if entry.UncompressedSize64>uint64(*budget){return fmt.Errorf("límite de ZIP anidado: %s",name)}
 			*budget-=int64(entry.UncompressedSize64)
-			e=func()error{f,e:=os.CreateTemp(dir,"nested-*.zip");if e!=nil{return e};p:=f.Name();defer os.Remove(p);rd,e:=entry.Open();if e!=nil{f.Close();return e};e=poCopy(f,rd,int64(entry.UncompressedSize64),nil);rd.Close();ce:=f.Close();if e!=nil{return e};if ce!=nil{return ce};return poWalk(p,name+"/",dir,depth+1,budget,visit)}()
+			e=func()error{f,e:=os.CreateTemp(dir,"nested-*.zip");if e!=nil{return e};p:=f.Name();defer os.Remove(p);rd,e:=entry.Open();if e!=nil{f.Close();return e};e=poCopy(f,rd,int64(entry.UncompressedSize64),nil);rd.Close();ce:=f.Close();if e!=nil{return e};if ce!=nil{return ce};return poWalk(p,name+"/",dir,depth+1,budget,visit,observe...)}()
 			if e!=nil{return e}
 		case ".xlsx",".xlsm":
 			if e=visit(entry,name);e!=nil{return e}
@@ -132,21 +138,23 @@ func poWalk(archive,prefix,dir string,depth int,budget *int64,visit func(*zip.Fi
 	}
 	return nil
 }
-func processPO(source,reference,dest string,output int,overwrite bool,log func(string), only4 ...bool)error{
-	filter4:=len(only4)>0&&only4[0]
+func processPO(source,reference,dest string,output int,overwrite bool,log func(string),only4 ...bool)error{
 	dir,e:=os.MkdirTemp("","redts-po-*");if e!=nil{return e};defer os.RemoveAll(dir)
-	source=strings.TrimSpace(source);archive:=source
-	if source==""||strings.HasPrefix(strings.ToLower(source),"https://"){
-		archive,e=poDownload(source,dir,log);if e!=nil{return e}
-	}else{
-		if !strings.EqualFold(filepath.Ext(source),".zip"){return fmt.Errorf("seleccione un ZIP local o URL HTTPS oficial")}
-		a,_:=filepath.Abs(source);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al origen")}
-	}
+	input,e:=preparePOInput(source,dir,nil,log);if e!=nil{return e}
+	return processPOInput(input,reference,dest,dir,output,overwrite,len(only4)>0&&only4[0],log)
+}
+
+func processPOInput(input poInput,reference,dest,dir string,output int,overwrite,filter4 bool,log func(string))error{
+	archive:=input.archive
+	if !strings.EqualFold(filepath.Ext(archive),".zip"){return fmt.Errorf("seleccione un ZIP local o URL HTTPS oficial")}
+	aPath,_:=filepath.Abs(archive);bPath,_:=filepath.Abs(dest)
+	if strings.EqualFold(aPath,bPath){return fmt.Errorf("salida igual al origen")}
+
 	if e:=checkStop();e!=nil{return e}
 	var all,embedded,parameters []Departure;var meta AnnexMeta
 	metas:=map[string]AnnexMeta{};seen:=map[string]bool{}
 	budget:=poMaxBytes
-	e=poWalk(archive,"",dir,0,&budget,func(entry *zip.File,name string)error{
+	e:=poWalk(archive,"",dir,0,&budget,func(entry *zip.File,name string)error{
 		u,a:=poUnit(name),poAnnex(name)
 		if filter4 && u!="" && poExpected(u)!=4{return nil}
 		if filter4 && a==8{return nil}
@@ -165,11 +173,12 @@ func processPO(source,reference,dest string,output int,overwrite bool,log func(s
 		m.Unit=u;metas[u]=m;meta=m;all=append(all,r...)
 		log(fmt.Sprintf("U%s | Anexo %d | %d salidas | %d FS excluidos | %s",u,a,len(r),x,name))
 		return nil
-	});if e!=nil{return e}
+	},input.observeDeclaredUnit(seen));if e!=nil{return e}
+	present:=map[string]bool{}
+	for u:=range metas{present[u]=true}
+	if e:=checkPOCoverage(input.expected,seen,present,poExpected,func(u string)bool{return !filter4||poExpected(u)==4});e!=nil{return e}
 	if len(all)==0{return fmt.Errorf("PO Consolidado sin anexos compatibles")}
-	var missing []string
-	for u:=range seen{if _,ok:=metas[u];!ok{missing=append(missing,fmt.Sprintf("U%s (Anexo %d)",u,poExpected(u)))}}
-	sort.Strings(missing);if len(missing)>0{return fmt.Errorf("faltan anexos requeridos: %s",strings.Join(missing,", "))}
+	if len(input.expected)>0{log("Cobertura de anexos de salidas verificada contra la nómina esperada.")}
 	embedded=append(embedded,applicablePOParameters(all,parameters,log)... )
  if e:=validateUserCodes(all,embedded,[]string{reference},nil,log);e!=nil{return e}
 	sort.SliceStable(all,func(i,j int)bool{for _,k:=range []int{0,1,4,3,5,8}{if all[i][k]!=all[j][k]{return all[i][k]<all[j][k]}};return false})
