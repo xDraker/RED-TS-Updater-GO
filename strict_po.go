@@ -7,21 +7,22 @@ import (
 	"strings"
 )
 
-func integratedPO(source, reference, dest string, output int, overwrite, compress bool, products [2]bool, log func(string)) error {
+func integratedPO(source, reference, dest string, output int, overwrite, compress bool, products [2]bool, log func(string), declarations ...[]string) error {
 	source = strings.TrimSpace(source)
 	dir, e := os.MkdirTemp("", "redts-integral-*")
 	if e != nil {
 		return e
 	}
 	defer os.RemoveAll(dir)
-	archive := source
-	if source == "" || strings.HasPrefix(strings.ToLower(source), "https://") {
-		archive, e = poDownload(source, dir, log)
-		if e != nil {
-			return e
-		}
+	var expected []string
+	if len(declarations) > 0 {
+		expected = declarations[0]
 	}
-	a, _ := filepath.Abs(archive)
+	input, e := preparePOInput(source, dir, expected, log)
+	if e != nil {
+		return e
+	}
+	a, _ := filepath.Abs(input.archive)
 	b, _ := filepath.Abs(dest)
 	if strings.EqualFold(a, b) {
 		return fmt.Errorf("salida igual al ZIP de origen")
@@ -29,7 +30,7 @@ func integratedPO(source, reference, dest string, output int, overwrite, compres
 	run := func(target string) error {
 		if products[0] {
 			log("Generando horarios RED/TS")
-			if e := processPO1(archive, filepath.Join(target, "Horarios RED-TS.xlsx"), log); e != nil {
+			if e := processPO1Input(input, filepath.Join(target, "Horarios RED-TS.xlsx"), dir, log); e != nil {
 				return e
 			}
 		}
@@ -39,7 +40,7 @@ func integratedPO(source, reference, dest string, output int, overwrite, compres
 			if output == 1 {
 				p = filepath.Join(target, "Anexos 8 por unidad")
 			}
-			if e := processPO(archive, reference, p, output, overwrite, log); e != nil {
+			if e := processPOInput(input, reference, p, dir, output, overwrite, false, log); e != nil {
 				return e
 			}
 		}

@@ -267,6 +267,10 @@ func smokeInputEdits(h uintptr) []uintptr {
 		if smokeClass(v) != "Edit" {
 			continue
 		}
+		id, _, _ := user.NewProc("GetDlgCtrlID").Call(v)
+		if id == 309 { // Expected-units edit is not an input/output path.
+			continue
+		}
 		style, _, _ := user.NewProc("GetWindowLongW").Call(v, uintptr(^uint32(15))) // GWL_STYLE (-16)
 		if style&4 != 0 {                                                           // ES_MULTILINE: skip log box.
 			continue
