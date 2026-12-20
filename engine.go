@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/xuri/excelize/v2"
 	"math"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -352,7 +351,8 @@ func compare(old, new []Row) ([]Change, error) {
 	})
 	return out, nil
 }
-func process(base, archive, dest string, log func(string)) error {
+func process(base, archive, dest string, log func(string), replace ...bool) error {
+	if e:=protectExportInputs(dest,base,archive);e!=nil{return e}
 	a, _ := filepath.Abs(base)
 	b, _ := filepath.Abs(dest)
 	if strings.EqualFold(a, b) {
@@ -416,23 +416,8 @@ func process(base, archive, dest string, log func(string)) error {
 	if e = writeOutput(f, s, old, rows, sources, changes); e != nil {
 		return e
 	}
-	if e = os.MkdirAll(filepath.Dir(dest), 0755); e != nil {
-		return e
-	}
-	tmp, e := os.CreateTemp(filepath.Dir(dest), "redts-*.xlsx")
-	if e != nil {
-		return e
-	}
-	name := tmp.Name()
-	tmp.Close()
-	defer os.Remove(name)
-	if e = f.SaveAs(name); e != nil {
-		return e
-	}
-	if e=checkStop();e!=nil{return e}
- if e = os.Rename(name, dest); e != nil {
-		return e
-	}
+ overwrite:=len(replace)==0||replace[0]
+ if e=writeExport(dest,overwrite,func(p string)error{return f.SaveAs(p)},base,archive);e!=nil{return e}
 	log(fmt.Sprintf("Registros anteriores: %d | Actualizados: %d | Diferencias: %d", len(old), len(rows), len(changes)))
 	return nil
 }

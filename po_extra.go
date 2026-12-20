@@ -10,13 +10,14 @@ import (
  "time"
  "github.com/xuri/excelize/v2"
 )
-func updatePO1(base,dest string,log func(string))error{return processPO1("",dest,log,base)}
-func processPO1(source,dest string,log func(string),bases ...string)error{
+func updatePO1(base,dest string,log func(string))error{return processPO1WithReplace("",dest,true,log,base)}
+func processPO1(source,dest string,log func(string),bases ...string)error{return processPO1WithReplace(source,dest,true,log,bases...)}
+func processPO1WithReplace(source,dest string,overwrite bool,log func(string),bases ...string)error{
  dir,e:=os.MkdirTemp("","redts-po1-*");if e!=nil{return e};defer os.RemoveAll(dir)
  input,e:=preparePOInput(source,dir,nil,log);if e!=nil{return e}
- return processPO1Input(input,dest,dir,log,bases...)
+ return processPO1Input(input,dest,dir,overwrite,log,bases...)
 }
-func processPO1Input(input poInput,dest,dir string,log func(string),bases ...string)error{
+func processPO1Input(input poInput,dest,dir string,overwrite bool,log func(string),bases ...string)error{
  archive:=input.archive
  var rows []Row;var sources []Source
  seen:=map[string]bool{};found:=map[string]bool{};budget:=poMaxBytes
@@ -42,9 +43,7 @@ func processPO1Input(input poInput,dest,dir string,log func(string),bases ...str
  sort.SliceStable(rows,func(i,j int)bool{a,_:=strconv.Atoi(rows[i][0]);b,_:=strconv.Atoi(rows[j][0]);if a!=b{return a<b};return rows[i].key()<rows[j].key()})
  changes,e:=compare(old,rows);if e!=nil{return e}
  if e=writeOutput(f,sheet,old,rows,sources,changes);e!=nil{return e}
- if e=os.MkdirAll(filepath.Dir(dest),0755);e!=nil{return e}
- tmp,e:=os.CreateTemp(filepath.Dir(dest),"redts-*.xlsx");if e!=nil{return e};p:=tmp.Name();tmp.Close();defer os.Remove(p)
- if e=f.SaveAs(p);e!=nil{return e};if e=checkStop();e!=nil{return e};return os.Rename(p,dest)
+ return writeExport(dest,overwrite,func(p string)error{return f.SaveAs(p)},append([]string{archive},bases...)...)
  }
  f:=excelize.NewFile();defer f.Close();s:="Horarios RED-Transantiago";if e=f.SetSheetName("Sheet1",s);e!=nil{return e}
  if e=f.SetSheetRow(s,"A2",&[]string{"Unidad de Servicio","Código Usuario Servicio","Sentido","Tipo Día","Tramo Horario","Hora Inicio Servicio","Hora Término Servicio"});e!=nil{return e}
@@ -64,17 +63,15 @@ func processPO1Input(input poInput,dest,dir string,log func(string),bases ...str
  if e=f.SetCellValue("Control actualización","A3","Sin Excel base: no se compararon versiones");e!=nil{return e}
  if e=f.SetCellValue("Control actualización",fmt.Sprintf("A%d",20+len(sources)),"Consolidación inicial de Anexos 1; sin comparación histórica. Horas Excel.");e!=nil{return e}
  if e=f.DeleteSheet("Cambios");e!=nil{return e}
- if e=os.MkdirAll(filepath.Dir(dest),0755);e!=nil{return e}
- tmp,e:=os.CreateTemp(filepath.Dir(dest),"redts-*.xlsx");if e!=nil{return e};p:=tmp.Name();tmp.Close();defer os.Remove(p)
- if e=f.SaveAs(p);e!=nil{return e};if e=checkStop();e!=nil{return e};return os.Rename(p,dest)
+ return writeExport(dest,overwrite,func(p string)error{return f.SaveAs(p)},append([]string{archive},bases...)...)
 }
-func compressedOutput(dest string,overwrite bool,run func(string)error)error{
- if _,e:=os.Stat(dest);e==nil&&!overwrite{return fmt.Errorf("destino existente: %s",dest)}
- dir,e:=os.MkdirTemp("","redts-output-*");if e!=nil{return e};defer os.RemoveAll(dir)
- if e=run(dir);e!=nil{return e}
- if e=os.MkdirAll(filepath.Dir(dest),0755);e!=nil{return e}
- f,e:=os.CreateTemp(filepath.Dir(dest),"redts-*.zip");if e!=nil{return e};p:=f.Name();defer os.Remove(p);defer f.Close()
- z:=zip.NewWriter(f)
- e=filepath.Walk(dir,func(path string,info os.FileInfo,e error)error{if e!=nil{return e};if info.IsDir(){return nil};if e=checkStop();e!=nil{return e};rel,e:=filepath.Rel(dir,path);if e!=nil{return e};w,e:=z.Create(filepath.ToSlash(rel));if e!=nil{return e};r,e:=os.Open(path);if e!=nil{return e};defer r.Close();return poCopy(w,r,info.Size(),nil)})
- ce:=z.Close();fe:=f.Close();if e!=nil{return e};if ce!=nil{return ce};if fe!=nil{return fe};if e=checkStop();e!=nil{return e};return os.Rename(p,dest)
+func compressedOutput(dest string,overwrite bool,run func(string)error,inputs ...string)error{
+ return writeExport(dest,overwrite,func(p string)error{
+  dir,e:=os.MkdirTemp("","redts-output-*");if e!=nil{return e};defer os.RemoveAll(dir)
+  if e=run(dir);e!=nil{return e}
+  f,e:=os.OpenFile(p,os.O_WRONLY|os.O_TRUNC,0600);if e!=nil{return e}
+  z:=zip.NewWriter(f)
+  e=filepath.Walk(dir,func(path string,info os.FileInfo,e error)error{if e!=nil{return e};if info.IsDir(){return nil};if e=checkStop();e!=nil{return e};rel,e:=filepath.Rel(dir,path);if e!=nil{return e};w,e:=z.Create(filepath.ToSlash(rel));if e!=nil{return e};r,e:=os.Open(path);if e!=nil{return e};defer r.Close();return poCopy(w,r,info.Size(),nil)})
+  ce:=z.Close();fe:=f.Close();if e!=nil{return e};if ce!=nil{return ce};return fe
+ },inputs...)
 }

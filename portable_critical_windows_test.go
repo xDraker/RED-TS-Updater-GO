@@ -32,6 +32,7 @@ func TestPortableCriticalPO(t *testing.T) {
 	}{
 		{"unidad_ausente", "U4,U5", map[string][]byte{"U4/Anexo 8.xlsx": a8}, []string{"ERROR:", "U5"}, false},
 		{"anexo_ausente", "U4", map[string][]byte{"U4/Anexo 1.xlsx": good}, []string{"ERROR:", "U4", "Anexo 8"}, false},
+		{"zip_bloqueado", "U4", map[string][]byte{"U4/Anexo 8.xlsx": a8}, []string{"ERROR:", "no se pudo publicar"}, false},
 		{"zip_parcial", "", map[string][]byte{"U4/Anexo 8.xlsx": a8}, nil, false},
 		{"hora_invalida", "U4", map[string][]byte{"U4/Anexo 1.xlsx": bad}, []string{"ERROR:", "Anexo 1.xlsx", "Horarios", "G2", "NO_ES_HORA"}, true},
 		{"hora_con_segundos", "U4", map[string][]byte{"U4/Anexo 1.xlsx": good}, nil, true},
@@ -42,6 +43,9 @@ func TestPortableCriticalPO(t *testing.T) {
 			writeCodeFixture(t, src, poTestZip(t, tc.files))
 			old := poTestZip(t, map[string][]byte{"anterior.txt": []byte("conservar")})
 			writeCodeFixture(t, dst, old)
+			if tc.name == "zip_bloqueado" {
+				defer lockExport(t, dst)()
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 			defer cancel()
 			app := exec.CommandContext(ctx, exe)
@@ -106,6 +110,7 @@ func TestPortableCriticalPO(t *testing.T) {
 						t.Fatalf("resultado %q sin %q", summary, piece)
 					}
 				}
+				assertNoExportTemps(t, dir)
 				if !bytes.Equal(got, old) {
 					t.Fatal("modificó el ZIP anterior")
 				}

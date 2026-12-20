@@ -199,9 +199,10 @@ func wnd(h, m, w, l uintptr) uintptr {
  if !strings.EqualFold(filepath.Ext(c),outputExt()){msg("Seleccione un archivo de salida con extensión "+outputExt()+".",0x30);return 0}
  if st,e:=os.Stat(c);e==nil&&st.IsDir(){msg("El destino debe ser un archivo Excel, no una carpeta.",0x30);return 0}
  overwrite:=false
-            if mode!=0 {overwrite=msg("¿Autoriza reemplazar archivos de salida existentes? Si responde No, se detendrá si existe alguno.",0x24)==6} else if _, e := os.Stat(c); e == nil && msg("¿Reemplazar el archivo de salida?", 0x24) != 6 {
-				return 0
-			}
+            if mode!=0 {overwrite=msg("¿Autoriza reemplazar archivos de salida existentes? Si responde No, se detendrá si existe alguno.",0x24)==6} else if _, e := os.Stat(c); e == nil {
+                overwrite=msg("¿Reemplazar el archivo de salida?", 0x24)==6
+                if !overwrite{return 0}
+            }
 			stopRequested.Store(false)
             busy = true
             enable.Call(include8Check,0);enable.Call(auto8Check,0);enable.Call(stopButton,1);enable.Call(zipButton,0);enable.Call(poRosterEdit,0);for _,v:=range poChecks{enable.Call(v,0)}
@@ -211,11 +212,11 @@ func wnd(h, m, w, l uintptr) uintptr {
 			set(logBox, "")
 			go func() {
 				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; dest:=c;if mode!=0&&outputMode==1{dest=strings.TrimSuffix(c,filepath.Ext(c))+" - por unidad"}; var e error
-                run:=func(target string)error{if mode==0{if a==""{return processPO1(b,target,logger)};if strings.TrimSpace(b)==""{return updatePO1(a,target,logger)};return process(a,b,target,logger)};if mode==1&&auto8{return processAuto8(a,b,target,outputMode,overwrite,logger)};if mode==2&&include8{return processMixed4(a,b,target,outputMode,overwrite,logger)};if mode==3||(mode==2&&strings.TrimSpace(a)==""){return processPO(a,b,target,outputMode,overwrite,logger,mode==2)};return processDepartureOutput(a,target,mode==2,outputMode,overwrite,logger,b)}
-                if mode==3{dest=c;if !wantsZip(){dest=strings.TrimSuffix(c,filepath.Ext(c))+" - PO"};e=integratedPO(a,b,dest,outputMode,overwrite,wantsZip(),poProducts,logger,expected)}else if wantsZip(){dest=c;e=compressedOutput(c,overwrite,func(dir string)error{target:=filepath.Join(dir,"Anexos 8 consolidado.xlsx");if outputMode==1{target=dir};return run(target)})}else{e=run(dest)}
+                run:=func(target string)error{if mode==0{if a==""{return processPO1WithReplace(b,target,overwrite,logger)};if strings.TrimSpace(b)==""{return processPO1WithReplace("",target,overwrite,logger,a)};return process(a,b,target,logger,overwrite)};if mode==1&&auto8{return processAuto8(a,b,target,outputMode,overwrite,logger)};if mode==2&&include8{return processMixed4(a,b,target,outputMode,overwrite,logger)};if mode==3||(mode==2&&strings.TrimSpace(a)==""){return processPO(a,b,target,outputMode,overwrite,logger,mode==2)};return processDepartureOutput(a,target,mode==2,outputMode,overwrite,logger,b)}
+                if mode==3{dest=c;if !wantsZip(){dest=strings.TrimSuffix(c,filepath.Ext(c))+" - PO"};e=integratedPO(a,b,dest,outputMode,overwrite,wantsZip(),poProducts,logger,expected)}else if wantsZip(){dest=c;e=compressedOutput(c,overwrite,func(dir string)error{target:=filepath.Join(dir,"Anexos 8 consolidado.xlsx");if outputMode==1{target=dir};return run(target)},a,b)}else{e=run(dest)}
 				e = reportBlockedUserCodes(e, c)
 				s := "Actualización completada: " + dest
-				if errors.Is(e,context.Canceled){s="Proceso cancelado. Los archivos ya guardados se conservan."}else if e != nil {
+				if errors.Is(e,context.Canceled){s="Proceso cancelado. Se conservó la exportación anterior."}else if e != nil {
 					s = "ERROR: " + e.Error()
 				}
 				folder:=filepath.Dir(c);if !wantsZip()&&(mode==3||mode!=0&&outputMode==1){folder=dest}
@@ -349,7 +350,7 @@ func processAuto8(source,reference,dest string,output int,overwrite bool,log fun
  if e==nil{e=appendLocal8(z,source,dir,log)}
  ce:=z.Close();fe:=f.Close();if e!=nil{return e};if ce!=nil{return ce};if fe!=nil{return fe}
  for _,u:=range []string{"2","3","4","5"}{if !found[u]{return fmt.Errorf("Falta Anexo 8 de U%s en PO vigente",u)}}
- return processDepartureOutput(selected,dest,false,output,overwrite,log,reference,archive)
+ return processDepartureOutputWithInputs(selected,dest,false,output,overwrite,log,[]string{source},reference,archive)
 }
 
 func processMixed4(source,reference,dest string,output int,overwrite bool,log func(string))error{
