@@ -1,0 +1,94 @@
+param(
+  [string] $EventName = $env:GITHUB_EVENT_NAME,
+  [string] $RefType = $env:GITHUB_REF_TYPE,
+  [string] $RefName = $env:GITHUB_REF_NAME,
+  [switch] $SelfTest
+)
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+
+function Resolve-Package([string]$event, [string]$type, [string]$ref) {
+  $label = 'v2.4.0-preview'
+  $appVersion = 'v2.4.0 Preview'
+  $windowsVersion = '2.4.0.0'
+  $commit = git rev-parse HEAD
+  if ($LASTEXITCODE -ne 0) { throw 'No se pudo identificar el commit' }
+  if ($type -eq 'tag' -and $event -eq 'push') {
+    $label = $ref
+    if ($label -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
+      throw "Etiqueta de versión inválida: $label"
+    }
+    foreach ($part in @($Matches[1], $Matches[2], $Matches[3])) {
+      if ($part.Length -gt 5 -or [int]$part -gt 65535) { throw 'Versión fuera del rango de Windows' }
+    }
+    $appVersion = $label
+    $windowsVersion = "$($label.Substring(1)).0"
+    git merge-base --is-ancestor HEAD refs/remotes/origin/main
+    if ($LASTEXITCODE -ne 0) { throw 'La etiqueta debe apuntar a un commit de main' }
+  }
+  $artifact = "RED-TS-Updater-GO-${label}-win-x64"
+  @{
+    artifact = $artifact
+    executable = "RED-TS-Updater-$label.exe"
+    package = "$artifact.zip"
+    app_version = $appVersion
+    windows_version = $windowsVersion
+    commit = $commit
+  }
+}
+
+function Invoke-GitFixture([string[]]$gitArgs) {
+  git @gitArgs
+  if ($LASTEXITCODE -ne 0) { throw "Error preparando repositorio de prueba: git $gitArgs" }
+}
+
+function Assert-Rejected([string]$ref, [string]$message) {
+  try {
+    $null = Resolve-Package 'push' 'tag' $ref
+  } catch {
+    if ($_.Exception.Message.Contains($message)) { return }
+    throw
+  }
+  throw "Se aceptó inesperadamente la etiqueta $ref"
+}
+
+if ($SelfTest) {
+  $fixture = Join-Path ([System.IO.Path]::GetTempPath()) ("redts-release-" + [guid]::NewGuid())
+  New-Item -ItemType Directory -Path $fixture | Out-Null
+  Push-Location $fixture
+  try {
+    Invoke-GitFixture @('init', '-q', '-b', 'main')
+    Invoke-GitFixture @('config', 'user.name', 'Release Policy Test')
+    Invoke-GitFixture @('config', 'user.email', 'release-test@example.invalid')
+    Invoke-GitFixture @('commit', '-q', '--allow-empty', '-m', 'fixture main')
+    Invoke-GitFixture @('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    Invoke-GitFixture @('tag', '-a', 'v3.14.159', '-m', 'annotated fixture')
+    Invoke-GitFixture @('checkout', '-q', '--detach', 'v3.14.159')
+    $stable = Resolve-Package 'push' 'tag' 'v3.14.159'
+    if ($stable.app_version -cne 'v3.14.159' -or $stable.windows_version -ne '3.14.159.0' -or
+        $stable.executable -ne 'RED-TS-Updater-v3.14.159.exe' -or
+        $stable.package -ne 'RED-TS-Updater-GO-v3.14.159-win-x64.zip' -or
+        $stable.commit -ne (git rev-parse 'v3.14.159^{commit}')) { throw 'Metadatos incorrectos para etiqueta anotada' }
+    foreach ($invalid in @('v3.14.159-preview', 'v03.14.159', 'V3.14.159', 'v3.14', 'v3.14.159+metadata')) {
+      Assert-Rejected $invalid 'Etiqueta de versión inválida'
+    }
+    Assert-Rejected 'v65536.0.0' 'fuera del rango'
+    $pr = Resolve-Package 'pull_request' 'branch' 'merge'
+    $manual = Resolve-Package 'workflow_dispatch' 'tag' 'v3.14.159'
+    if ($pr.app_version -ne 'v2.4.0 Preview' -or $manual.app_version -ne $pr.app_version) {
+      throw 'Un PR o ejecución manual no usa el identificador de preview'
+    }
+    Invoke-GitFixture @('checkout', '-q', '-b', 'off-main')
+    Invoke-GitFixture @('commit', '-q', '--allow-empty', '-m', 'fixture fuera de main')
+    Invoke-GitFixture @('tag', 'v4.0.0')
+    Assert-Rejected 'v4.0.0' 'commit de main'
+    Write-Host 'Política comprobada: etiqueta anotada, etiquetas inválidas, rango, PR/manual y etiqueta fuera de main.'
+  } finally {
+    Pop-Location
+    Remove-Item -LiteralPath $fixture -Recurse -Force
+  }
+} else {
+  $package = Resolve-Package $EventName $RefType $RefName
+  $package.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } >> $env:GITHUB_OUTPUT
+}

@@ -26,34 +26,14 @@ jobs:
           persist-credentials: false
           fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
 
+      - name: Test release tag policy
+        shell: pwsh
+        run: ./.github/scripts/release-version.ps1 -SelfTest
+
       - name: Resolve package version
         id: version
         shell: pwsh
-        run: |
-          $label = 'v2.4.0-preview'
-          $windowsVersion = '2.4.0.0'
-          $commit = git rev-parse HEAD
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_EVENT_NAME -eq 'push') {
-            $label = $env:GITHUB_REF_NAME
-            if ($label -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
-              throw "Etiqueta de versión inválida: $label"
-            }
-            foreach ($part in @($Matches[1], $Matches[2], $Matches[3])) {
-              if ($part.Length -gt 5 -or [int]$part -gt 65535) { throw 'Versión fuera del rango de Windows' }
-            }
-            $windowsVersion = "$($label.Substring(1)).0"
-            git merge-base --is-ancestor HEAD refs/remotes/origin/main
-            if ($LASTEXITCODE -ne 0) { throw 'La etiqueta debe apuntar a un commit de main' }
-          }
-          $artifact = "RED-TS-Updater-GO-$label-win-x64"
-          @(
-            "artifact=$artifact"
-            "executable=RED-TS-Updater-$label.exe"
-            "package=$artifact.zip"
-            "windows_version=$windowsVersion"
-            "commit=$commit"
-          ) >> $env:GITHUB_OUTPUT
+        run: ./.github/scripts/release-version.ps1
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -85,11 +65,12 @@ jobs:
         env:
           EXE_NAME: ${{ steps.version.outputs.executable }}
           WINDOWS_VERSION: ${{ steps.version.outputs.windows_version }}
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
         run: |
           $env:CGO_ENABLED="0"
           $env:GOOS="windows"
           $env:GOARCH="amd64"
-          go build -trimpath -ldflags "-H=windowsgui" -o $env:EXE_NAME .
+          go build -trimpath -ldflags "-H=windowsgui -X 'main.appVersion=$env:APP_VERSION'" -o $env:EXE_NAME .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $info = (Get-Item $env:EXE_NAME).VersionInfo
           if ($info.FileVersion -ne $env:WINDOWS_VERSION -or $info.ProductVersion -ne $env:WINDOWS_VERSION) {
@@ -102,9 +83,24 @@ jobs:
         timeout-minutes: 5
         env:
           EXE_NAME: ${{ steps.version.outputs.executable }}
+          REDTS_EXPECT_VERSION: ${{ steps.version.outputs.app_version }}
         run: |
           $env:REDTS_SMOKE_EXE = (Resolve-Path $env:EXE_NAME).Path
           go test -count=1 -timeout=4m -run '^TestPortableC01$' -v .
+
+      - name: Test the tagged title without publishing
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $env:CGO_ENABLED="0"
+          $env:GOOS="windows"
+          $env:GOARCH="amd64"
+          $env:REDTS_EXPECT_VERSION = 'v3.14.159'
+          $env:REDTS_SMOKE_EXE = Join-Path $env:RUNNER_TEMP 'RED-TS-title-test.exe'
+          go build -trimpath -ldflags "-H=windowsgui -X 'main.appVersion=$env:REDTS_EXPECT_VERSION'" -o $env:REDTS_SMOKE_EXE .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -count=1 -timeout=4m -run '^TestPortableC01$/^exporta$' -v .
 
       - name: Package the tested portable EXE
         shell: pwsh
@@ -186,7 +182,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          real_commit="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+          real_commit="$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$TAG" --jq .sha)"
           test "$real_commit" = "$EXPECTED_COMMIT"
           cd dist
           sha256sum -c "$ZIP_NAME.sha256"

@@ -67,6 +67,12 @@ func TestPortableC01(t *testing.T) {
 			root := smokeWait(t, ctx, "ventana REDTSUpdaterV2", func() uintptr {
 				return smokeFindWindow(pid, "REDTSUpdaterV2", 0)
 			})
+			if version := os.Getenv("REDTS_EXPECT_VERSION"); version != "" {
+				want := "RED-TS Updater | " + version + " | MIT - xDraker"
+				if got := smokeText(root); got != want {
+					t.Fatalf("título=%q, esperado=%q", got, want)
+				}
+			}
 			smokeClick(t, root, 204) // PO DTPM
 			// Wait for tab state acknowledgement before reading or setting inputs.
 			process, _, _ := user.NewProc("GetDlgItem").Call(root, 104)
