@@ -68,9 +68,9 @@ Se admiten archivos XLSX/XLSM y ZIP anidados. El ZIP descargado y los ZIP interm
 
 ## Referencias de códigos de servicio
 
-Se recuperan también códigos desde las hojas de itinerarios del propio Anexo 8. Si quedan servicios sin equivalencia única, se registra una advertencia antes de exportar y se incluye la hoja Control códigos.
+Se recuperan también códigos desde las hojas de itinerarios del propio Anexo 8. Al generar un Anexo 8 (también desde Anexo 4 o PO), un Código Usuario faltante o contradictorio bloquea todas las salidas de esa ejecución, incluido el ZIP si se seleccionó. El programa guarda un Excel separado **Control códigos - ….xlsx** junto al destino seleccionado e indica su ruta en el registro. El informe identifica Unidad, Código TS, cantidad de salidas y códigos encontrados; no contiene horarios operativos. La generación independiente de Anexo 1 no cambia.
 
-En Anexo 8 y Anexo 4 → 8 se puede seleccionar un Excel o ZIP de referencia con Unidad, Código TS y Código Usuario. Las equivalencias ambiguas o ausentes no se inventan. También se leen las cabeceras de itinerarios oficiales.
+En Anexo 8 y Anexo 4 → 8 se puede seleccionar un Excel o ZIP de referencia con Unidad, Código TS y Código Usuario. Las equivalencias ambiguas o ausentes no se inventan. Las diferencias de mayúsculas y minúsculas no crean conflictos; se conserva la escritura de los códigos ya informados. También se leen las cabeceras de itinerarios oficiales.
 
 ## Uso
 

@@ -57,6 +57,13 @@ jobs:
           (Get-Item RED-TS-Updater-v2.4.0-preview.exe).VersionInfo | Format-List ProductName,FileVersion,FileDescription
           Get-AuthenticodeSignature RED-TS-Updater-v2.4.0-preview.exe | Format-List Status
 
+      - name: Test the built EXE on Windows (C01)
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $env:REDTS_SMOKE_EXE = (Resolve-Path RED-TS-Updater-v2.4.0-preview.exe).Path
+          go test -count=1 -timeout=4m -run '^TestPortableC01$' -v .
+
       - name: Upload Windows EXE
         uses: actions/upload-artifact@v4
         with:
