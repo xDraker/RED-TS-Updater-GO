@@ -20,9 +20,7 @@ type Departure [departureColumns + 1]string
 type AnnexMeta struct { Unit, Year, From, To string; Capacities [][]string }
 func val(r []string,i int) string { if i<0||i>=len(r) {return ""}; return strings.TrimSpace(r[i]) }
 func departureTime(s string)(string,error){
- if n,e:=strconv.ParseFloat(s,64); e==nil && n>=0 && n<1 {return clock(int(math.Min(86399,math.Round(n*86400))),true),nil}
- for _,layout:=range []string{"15:04:05","15:04","3:04:05 PM","3:04 PM"} {if t,e:=time.Parse(layout,strings.ToUpper(s));e==nil{return t.Format("15:04:05"),nil}}
- return "",fmt.Errorf("hora inválida: %q",s)
+ t,e:=parseClock(s); if e!=nil{return "",e}; return clock(t,true),nil
 }
 func dayIndex(s string) int {switch strings.ToLower(strings.TrimSpace(s)){case "laboral":return 0;case "sábado","sabado":return 1;case "domingo","domingo y festivos":return 2};return -1}
 func slot(d Departure) int {i:=dayIndex(d[4])*4;if d[5]<"05:30:00"{i+=2};if d[3]=="Retorno"{i++};return i}
@@ -64,11 +62,11 @@ func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,err
    var out []Departure;excluded:=0
    var points map[int][]string
    if !convert && s=="Salidas" {points,e=readInjectionPoints(f);if e!=nil{return nil,meta,excluded,e}}
-   for j,r:=range rr[h+1:] {if e:=checkStop();e!=nil{return nil,meta,excluded,e};if val(r,0)==""{continue};var d Departure
+   for j,r:=range rr[h+1:] {if e:=checkStop();e!=nil{return nil,meta,excluded,e};unitColumn:=0;if convert{unitColumn=cols[0]};if val(r,unitColumn)==""{continue};var d Departure
     if convert {if strings.EqualFold(val(r,cols[3]),"FS"){excluded++;continue};d=Departure{val(r,cols[0]),val(r,cols[1]),val(r,cols[2]),val(r,cols[3]),val(r,cols[4]),val(r,cols[5]),"","",val(r,cols[6])};if injected(d){d[injectionPoint]=val(r,cols[7])}} else {copy(d[:departureColumns],r);for k:=0;k<departureColumns;k++{d[k]=strings.TrimSpace(d[k])}}
     switch strings.ToLower(d[3]){case "ida":d[3]="Ida";case "ret","retorno":d[3]="Retorno";default:return nil,meta,excluded,fmt.Errorf("%s fila %d: sentido inválido %q",s,h+j+2,d[3])}
     day:=dayIndex(d[4]);if day<0{return nil,meta,excluded,fmt.Errorf("tipo día inválido: %s",d[4])};d[4]=[]string{"Laboral","Sábado","Domingo"}[day]
-    d[5],e=departureTime(d[5]);if e!=nil{return nil,meta,excluded,e}
+    d[5],e=departureTime(d[5]);if e!=nil{hourColumn:=6;if convert{hourColumn=cols[5]+1};return nil,meta,excluded,sourceCellError(s,hourColumn,h+j+2,e)}
     if d[1]==""||d[8]==""{return nil,meta,excluded,fmt.Errorf("%s fila %d incompleta",s,h+j+2)}
     if saved,ok:=points[h+j+2];ok{if e=restoreInjectionPoint(&d,saved);e!=nil{return nil,meta,excluded,e};delete(points,h+j+2)}
     out=append(out,d)

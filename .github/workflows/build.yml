@@ -78,7 +78,7 @@ jobs:
           }
           Get-AuthenticodeSignature $env:EXE_NAME | Format-List Status
 
-      - name: Test the built EXE on Windows (C01)
+      - name: Test the built EXE on Windows (C01/C03)
         shell: pwsh
         timeout-minutes: 5
         env:
@@ -86,7 +86,7 @@ jobs:
           REDTS_EXPECT_VERSION: ${{ steps.version.outputs.app_version }}
         run: |
           $env:REDTS_SMOKE_EXE = (Resolve-Path $env:EXE_NAME).Path
-          go test -count=1 -timeout=4m -run '^TestPortableC01$' -v .
+          go test -count=1 -timeout=4m -run '^TestPortableC0[13]$' -v .
 
       - name: Test the tagged title without publishing
         if: github.event_name == 'pull_request'

@@ -328,3 +328,68 @@ func smokeClick(t *testing.T, parent uintptr, id uintptr) {
 		t.Fatalf("no se pudo pulsar %d: %v", id, err)
 	}
 }
+
+// TestPortableC03 exercises the independent Anexo 1 tab and the real diagnostic.
+func TestPortableC03(t *testing.T) {
+	exe := os.Getenv("REDTS_SMOKE_EXE")
+	if exe == "" {
+		t.Skip("set REDTS_SMOKE_EXE to the built Windows executable")
+	}
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "po local.zip"), filepath.Join(dir, "salida.xlsx")
+	writeCodeFixture(t, src, poTestZip(t, map[string][]byte{
+		"U4/Anexo 1.xlsx": c03AnnexOne(t, "NO_ES_HORA", true, false),
+	}))
+	previous := []byte("conservar archivo anterior")
+	writeCodeFixture(t, dst, previous)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
+	defer cancel()
+	app := exec.CommandContext(ctx, exe)
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Process.Kill(); _ = app.Wait() }()
+	pid := uint32(app.Process.Pid)
+	root := smokeWait(t, ctx, "ventana REDTSUpdaterV2", func() uintptr {
+		return smokeFindWindow(pid, "REDTSUpdaterV2", 0)
+	})
+	process, _, _ := user.NewProc("GetDlgItem").Call(root, 104)
+	smokeWait(t, ctx, "pestaña Anexo 1", func() uintptr {
+		if smokeText(process) == "PROCESAR ACTUALIZACIÓN" {
+			return process
+		}
+		return 0
+	})
+	edits := smokeInputEdits(root)
+	if len(edits) != 3 {
+		t.Fatalf("se esperaban 3 entradas, se detectaron %d", len(edits))
+	}
+	smokeSet(t, edits[1], src)
+	smokeSet(t, edits[2], dst)
+	smokeClick(t, root, 104)
+	prompt := smokeWait(t, ctx, "confirmación de reemplazo", func() uintptr {
+		return smokeFindWindow(pid, "#32770", root)
+	})
+	if got := smokeDialogText(prompt); !strings.Contains(got, "¿Reemplazar el archivo de salida?") {
+		t.Fatalf("confirmación inesperada: %q", got)
+	}
+	smokeClick(t, prompt, 6)
+	result := smokeWait(t, ctx, "resultado del proceso", func() uintptr {
+		h := smokeFindWindow(pid, "#32770", root)
+		if h != prompt {
+			return h
+		}
+		return 0
+	})
+	summary := smokeDialogText(result)
+	t.Logf("EXE: %s", summary)
+	for _, want := range []string{"ERROR:", "Anexo 1.xlsx", "Horarios", "fila 8", "A8", "NO_ES_HORA"} {
+		if !strings.Contains(summary, want) {
+			t.Fatalf("se esperaba %q en el mensaje del EXE: %q", want, summary)
+		}
+	}
+	if got, err := os.ReadFile(dst); err != nil || !bytes.Equal(got, previous) {
+		t.Fatalf("se alteró el Excel anterior: %v", err)
+	}
+}
