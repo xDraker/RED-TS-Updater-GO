@@ -27,13 +27,17 @@ func TestPortableC01(t *testing.T) {
 	if exe == "" {
 		t.Skip("set REDTS_SMOKE_EXE to the built Windows executable")
 	}
-	for _, tc := range []struct{ name, code, reference, state, candidates string }{
-		{"exporta", "TEST-A", "", "", ""},
-		{"bloquea_faltante", "", "", "Código faltante", ""},
-		{"bloquea_contradictorio", "TEST-A", "TEST-B", "Equivalencias contradictorias", "TEST-A, TEST-B"},
+	for _, tc := range []struct{ name, code, reference, state, candidates, point string }{
+		{"exporta", "TEST-A", "", "", "", ""},
+		{"exporta_inyectado", "TESTY", "TEST", "", "", "PARADA-INTERMEDIA"},
+		{"bloquea_faltante", "", "", "Código faltante", "", ""},
+		{"bloquea_contradictorio", "TEST-A", "TEST-B", "Equivalencias contradictorias", "TEST-A, TEST-B", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			const ts = "TEST-TS"
+			unit, ts := "4", "TEST-TS"
+			if tc.point != "" {
+				unit, ts = "8", "TEST-TSY"
+			}
 			dir := t.TempDir()
 			out := filepath.Join(dir, "destino")
 			if err := os.Mkdir(out, 0700); err != nil {
@@ -41,7 +45,9 @@ func TestPortableC01(t *testing.T) {
 			}
 			src, dst := filepath.Join(dir, "po local.zip"), filepath.Join(out, "salida.zip")
 			entries := map[string][]byte{"U4/Anexo 8.xlsx": poFixture(t, "4", ts, tc.code, false)}
-			if tc.reference != "" {
+			if tc.point != "" {
+				entries = map[string][]byte{"U8/Anexo 4.xlsx": fixtureInjection(t, unit, ts, tc.code, tc.point), "U8/Anexo 3.xlsx": poFixture(t, unit, ts, tc.reference, false)}
+			} else if tc.reference != "" {
 				entries["U4/Anexo 1.xlsx"] = poFixture(t, "4", ts, tc.reference, false)
 			}
 			writeCodeFixture(t, src, poTestZip(t, entries))
@@ -104,8 +110,8 @@ func TestPortableC01(t *testing.T) {
 				if !strings.Contains(summary, "Actualización completada") || len(files) != 1 {
 					t.Fatalf("exportación no completada: %q; archivos: %v", summary, files)
 				}
-				got := smokeReadExport(t, dst)
-				want := []string{"4", ts, tc.code, "Ida", "Laboral", "06:00:00", "", "", "C2D"}
+				got := smokeReadExport(t, dst, tc.point)
+				want := []string{unit, ts, tc.code, "Ida", "Laboral", "06:00:00", "", "", "C2D"}
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("salida=%q, esperado=%q", got, want)
 				}
@@ -142,7 +148,7 @@ func TestPortableC01(t *testing.T) {
 	}
 }
 
-func smokeReadExport(t *testing.T, dst string) []string {
+func smokeReadExport(t *testing.T, dst string, point string) []string {
 	t.Helper()
 	z, err := zip.OpenReader(dst)
 	if err != nil {
@@ -165,6 +171,13 @@ func smokeReadExport(t *testing.T, dst string) []string {
 	rows, err := f.GetRows("Salidas")
 	if err != nil || len(rows) != 8 {
 		t.Fatalf("salidas inesperadas: %v, %v", rows, err)
+	}
+	if point != "" {
+		want := [][]string{injectionHeader, {"8", rows[7][0], rows[7][1], rows[7][2], rows[7][3], rows[7][4], rows[7][5], point}}
+		got, e := f.GetRows(injectionSheet)
+		if e != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("punto de inicio no conservado: %v, %v", got, e)
+		}
 	}
 	return rows[7]
 }

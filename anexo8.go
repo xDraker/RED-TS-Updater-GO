@@ -13,7 +13,10 @@ import (
  "github.com/xuri/excelize/v2"
 )
 
-type Departure [9]string
+const departureColumns = 9
+const injectionPoint = departureColumns
+
+type Departure [departureColumns + 1]string
 type AnnexMeta struct { Unit, Year, From, To string; Capacities [][]string }
 func val(r []string,i int) string { if i<0||i>=len(r) {return ""}; return strings.TrimSpace(r[i]) }
 func departureTime(s string)(string,error){
@@ -27,8 +30,8 @@ func headerKey(s string) string {
  s=strings.NewReplacer("á","a","é","e","í","i","ó","o","ú","u","ü","u").Replace(strings.ToLower(s))
  return strings.Map(func(r rune)rune{if r>='a'&&r<='z'||r>='0'&&r<='9'{return r};return -1},s)
 }
-func annexColumns(r []string) [7]int {
- c:=[7]int{-1,-1,-1,-1,-1,-1,-1}
+func annexColumns(r []string) [8]int {
+ c:=[8]int{-1,-1,-1,-1,-1,-1,-1,-1}
  for i,v:=range r {switch headerKey(v){
  case "unidad","unidadservicio","unidaddeservicio","unidaddeservicios","unidadservicios","unidadnegocio","unidaddenegocio","us":c[0]=i
  case "codigots","codts","serviciots","codigoserviciots","codigotsservicio":c[1]=i
@@ -37,6 +40,7 @@ func annexColumns(r []string) [7]int {
  case "tipodia","tipodedia":c[4]=i
  case "horainicio","horadeinicio","horainicioitinerario","horasalida","horadesalida":c[5]=i
  case "tipobus","tipodebus":c[6]=i
+ case "puntoinicio","puntodeinicio":c[7]=i
  }}
  return c
 }
@@ -58,14 +62,18 @@ func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,err
    if convert {if caps,e:=f.GetRows("Diccionario");e==nil {for i,c:=range caps {if headerKey(val(c,1))!="tipologia"||headerKey(val(c,2))!="capacidad"{continue};for _,v:=range caps[i+1:]{n,e:=strconv.Atoi(val(v,2));if e!=nil||n<=0||val(v,1)==""{break};meta.Capacities=append(meta.Capacities,[]string{val(v,1),val(v,2)})};break}}}
    if !convert {for _,name:=range f.GetSheetList(){if headerKey(name)!="capacidades"&&headerKey(name)!="capacidad"&&headerKey(name)!=headerKey("U"+meta.Unit+"_Capacidades"){continue};if caps,e:=f.GetRows(name);e==nil{meta.Capacities=readCapacityTable(caps);if len(meta.Capacities)>0{break}}}}
    var out []Departure;excluded:=0
+   var points map[int][]string
+   if !convert && s=="Salidas" {points,e=readInjectionPoints(f);if e!=nil{return nil,meta,excluded,e}}
    for j,r:=range rr[h+1:] {if e:=checkStop();e!=nil{return nil,meta,excluded,e};if val(r,0)==""{continue};var d Departure
-    if convert {if strings.EqualFold(val(r,cols[3]),"FS"){excluded++;continue};d=Departure{val(r,cols[0]),val(r,cols[1]),val(r,cols[2]),val(r,cols[3]),val(r,cols[4]),val(r,cols[5]),"","",val(r,cols[6])}} else {for k:=range d{d[k]=val(r,k)}}
+    if convert {if strings.EqualFold(val(r,cols[3]),"FS"){excluded++;continue};d=Departure{val(r,cols[0]),val(r,cols[1]),val(r,cols[2]),val(r,cols[3]),val(r,cols[4]),val(r,cols[5]),"","",val(r,cols[6])};if injected(d){d[injectionPoint]=val(r,cols[7])}} else {copy(d[:departureColumns],r);for k:=0;k<departureColumns;k++{d[k]=strings.TrimSpace(d[k])}}
     switch strings.ToLower(d[3]){case "ida":d[3]="Ida";case "ret","retorno":d[3]="Retorno";default:return nil,meta,excluded,fmt.Errorf("%s fila %d: sentido inválido %q",s,h+j+2,d[3])}
     day:=dayIndex(d[4]);if day<0{return nil,meta,excluded,fmt.Errorf("tipo día inválido: %s",d[4])};d[4]=[]string{"Laboral","Sábado","Domingo"}[day]
     d[5],e=departureTime(d[5]);if e!=nil{return nil,meta,excluded,e}
     if d[1]==""||d[8]==""{return nil,meta,excluded,fmt.Errorf("%s fila %d incompleta",s,h+j+2)}
+    if saved,ok:=points[h+j+2];ok{if e=restoreInjectionPoint(&d,saved);e!=nil{return nil,meta,excluded,e};delete(points,h+j+2)}
     out=append(out,d)
    }
+   if len(points)!=0{return nil,meta,excluded,fmt.Errorf("hay puntos de inicio sin fila correspondiente en Salidas")}
    if len(out)==0{return nil,meta,excluded,fmt.Errorf("sin salidas")}
    return out,meta,excluded,nil
   }
@@ -141,8 +149,9 @@ func writeDepartureSheets(f *excelize.File,all []Departure,m AnnexMeta,convert,s
  if convert{for i,v:=range []string{m.Unit,m.Year,m.From,m.To}{if e=sw.SetRow(fmt.Sprintf("A%d",i+2),[]interface{}{excelize.Cell{StyleID:head,Value:[]string{"UNIDAD DE SERVICIO","AÑO","FECHA INICIO","FECHA TÉRMINO"}[i]},excelize.Cell{StyleID:head},excelize.Cell{StyleID:head},excelize.Cell{StyleID:func()int{if i==2{return green};return body}(),Value:v}});e!=nil{return e}}}
  headers:=[]interface{}{};for _,v:=range []string{"Unidad","Codigo TS","Codigo Usuario","Sentido","Tipo Dia","Hora Salida","MH","Periodo","Tipo Bus"}{headers=append(headers,excelize.Cell{StyleID:head,Value:v})}
  if e=sw.SetRow("A7",headers);e!=nil{return e}
- for i,d:=range all{if e:=checkStop();e!=nil{return e};values:=make([]interface{},9);for j,v:=range d{values[j]=v};t,e:=time.Parse("15:04:05",d[5]);if e!=nil{return e};values[5]=excelize.Cell{StyleID:ts,Value:float64(t.Hour()*3600+t.Minute()*60+t.Second())/86400};if e=sw.SetRow(fmt.Sprintf("A%d",i+8),values);e!=nil{return e}}
+ for i,d:=range all{if e:=checkStop();e!=nil{return e};values:=make([]interface{},departureColumns);for j,v:=range d[:departureColumns]{values[j]=v};t,e:=time.Parse("15:04:05",d[5]);if e!=nil{return e};values[5]=excelize.Cell{StyleID:ts,Value:float64(t.Hour()*3600+t.Minute()*60+t.Second())/86400};if e=sw.SetRow(fmt.Sprintf("A%d",i+8),values);e!=nil{return e}}
  if e=sw.Flush();e!=nil{return e}
+ if e=writeInjectionPoints(f,all);e!=nil{return e}
  }
  if !convert{return err}
  _,e=f.NewSheet(prefix+"Capacidades");ck(e);put(prefix+"Capacidades",3,1,"Tipo Bus");put(prefix+"Capacidades",4,1,"Capacidad");ck(f.SetCellStyle(prefix+"Capacidades","C1","D1",head));ck(f.SetColWidth(prefix+"Capacidades","C","D",18));for i,c:=range m.Capacities{put(prefix+"Capacidades",3,i+2,c[0]);n,e:=strconv.Atoi(c[1]);if e!=nil{return e};put(prefix+"Capacidades",4,i+2,n);ck(f.SetCellStyle(prefix+"Capacidades",fmt.Sprintf("C%d",i+2),fmt.Sprintf("D%d",i+2),body))}
@@ -160,7 +169,27 @@ func writeDepartureSheets(f *excelize.File,all []Departure,m AnnexMeta,convert,s
  return err
 }
 
-func scanUserCodes(f *excelize.File,add func(string,string,string))error{for _,s:=range f.GetSheetList(){if e:=checkStop();e!=nil{return e};u,_:=f.GetCellValue(s,"D1");ts,_:=f.GetCellValue(s,"D2");usr,_:=f.GetCellValue(s,"D3");a1,_:=f.GetCellValue(s,"A1");a2,_:=f.GetCellValue(s,"A2");a3,_:=f.GetCellValue(s,"A3");if strings.Contains(headerKey(a1),"unidad")&&strings.Contains(headerKey(a2),"ts")&&strings.Contains(headerKey(a3),"usuario"){add(strings.TrimSpace(u),strings.TrimSpace(ts),strings.TrimSpace(usr))};rr,e:=f.GetRows(s,excelize.Options{RawCellValue:true});if e!=nil{return e};for h,r:=range rr{if h>24{break};c:=annexColumns(r);if c[0]<0||c[1]<0||c[2]<0{continue};for _,v:=range rr[h+1:]{add(val(v,c[0]),val(v,c[1]),val(v,c[2]))};break}};return nil}
+func scanUserCodes(f *excelize.File, add func(string, string, string)) error {
+ for _, s := range f.GetSheetList() {
+  if e:=checkStop(); e!=nil{return e}
+  u,_:=f.GetCellValue(s,"D1"); ts,_:=f.GetCellValue(s,"D2"); usr,_:=f.GetCellValue(s,"D3")
+  a1,_:=f.GetCellValue(s,"A1"); a2,_:=f.GetCellValue(s,"A2"); a3,_:=f.GetCellValue(s,"A3")
+  if strings.Contains(headerKey(a1),"unidad")&&strings.Contains(headerKey(a2),"ts")&&strings.Contains(headerKey(a3),"usuario"){add(strings.TrimSpace(u),strings.TrimSpace(ts),strings.TrimSpace(usr))}
+  rr,e:=f.GetRows(s,excelize.Options{RawCellValue:true}); if e!=nil{return e}
+  for h,r:=range rr{
+   if h>24{break}
+   c:=annexColumns(r);if c[0]<0||c[1]<0||c[2]<0{continue}
+   status:=-1
+   for i,v:=range r{if headerKey(v)=="estadodelservicio"{status=i;break}}
+   for _,v:=range rr[h+1:]{
+    if strings.EqualFold(val(v,status),"Eliminado"){continue}
+    add(val(v,c[0]),val(v,c[1]),val(v,c[2]))
+   }
+   break
+  }
+ }
+ return nil
+}
 func writeMulti(f *excelize.File,all []Departure,metas map[string]AnnexMeta,log func(string))error{
  if e:=writeDepartures(f,all,AnnexMeta{},false);e!=nil{return e}
  units:=[]string{};for u:=range metas{units=append(units,u)};sort.Strings(units)

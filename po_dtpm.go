@@ -143,7 +143,7 @@ func processPO(source,reference,dest string,output int,overwrite bool,log func(s
 		a,_:=filepath.Abs(source);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al origen")}
 	}
 	if e:=checkStop();e!=nil{return e}
-	var all,embedded []Departure;var meta AnnexMeta
+	var all,embedded,parameters []Departure;var meta AnnexMeta
 	metas:=map[string]AnnexMeta{};seen:=map[string]bool{}
 	budget:=poMaxBytes
 	e=poWalk(archive,"",dir,0,&budget,func(entry *zip.File,name string)error{
@@ -156,7 +156,7 @@ func processPO(source,reference,dest string,output int,overwrite bool,log func(s
 		if a!=1&&a!=3&&a!=poExpected(u){log("Omitido (anexo no aplicable): "+name);return nil}
 		if entry.UncompressedSize64>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
 		rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return fmt.Errorf("%s: %w",name,e)};defer f.Close()
-		if e=scanUserCodes(f,func(u,t,v string){embedded=append(embedded,Departure{u,t,v})});e!=nil{return fmt.Errorf("%s: %w",name,e)}
+		if e=scanUserCodes(f,func(u,t,v string){if a==3{parameters=append(parameters,Departure{u,t,v})}else{embedded=append(embedded,Departure{u,t,v})}});e!=nil{return fmt.Errorf("%s: %w",name,e)}
 		if a==1||a==3{return nil}
 		if _,ok:=metas[u];ok{return fmt.Errorf("U%s: más de un anexo %d; no se puede decidir cuál usar",u,a)}
 		r,m,x,e:=readDepartures(f,a==4);if e!=nil{return fmt.Errorf("%s: %w",name,e)}
@@ -170,7 +170,8 @@ func processPO(source,reference,dest string,output int,overwrite bool,log func(s
 	var missing []string
 	for u:=range seen{if _,ok:=metas[u];!ok{missing=append(missing,fmt.Sprintf("U%s (Anexo %d)",u,poExpected(u)))}}
 	sort.Strings(missing);if len(missing)>0{return fmt.Errorf("faltan anexos requeridos: %s",strings.Join(missing,", "))}
-	if e:=validateUserCodes(all,embedded,[]string{reference},nil,log);e!=nil{return e}
+	embedded=append(embedded,applicablePOParameters(all,parameters,log)... )
+ if e:=validateUserCodes(all,embedded,[]string{reference},nil,log);e!=nil{return e}
 	sort.SliceStable(all,func(i,j int)bool{for _,k:=range []int{0,1,4,3,5,8}{if all[i][k]!=all[j][k]{return all[i][k]<all[j][k]}};return false})
 	return saveDepartureOutputs(all,meta,metas,dest,true,output,overwrite,log)
 }
