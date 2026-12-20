@@ -92,3 +92,7 @@ if ($SelfTest) {
   $package = Resolve-Package $EventName $RefType $RefName
   $package.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } >> $env:GITHUB_OUTPUT
 }
+
+# A rejected off-main fixture intentionally leaves git exit code 1.
+# Reaching here means every assertion succeeded.
+exit 0
