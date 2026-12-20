@@ -13,11 +13,14 @@ import (
 func updatePO1(base,dest string,log func(string))error{return processPO1("",dest,log,base)}
 func processPO1(source,dest string,log func(string),bases ...string)error{
  dir,e:=os.MkdirTemp("","redts-po1-*");if e!=nil{return e};defer os.RemoveAll(dir)
- archive:=source
- if source==""||strings.HasPrefix(strings.ToLower(source),"https://"){archive,e=poDownload(source,dir,log);if e!=nil{return e}}
+ input,e:=preparePOInput(source,dir,nil,log);if e!=nil{return e}
+ return processPO1Input(input,dest,dir,log,bases...)
+}
+func processPO1Input(input poInput,dest,dir string,log func(string),bases ...string)error{
+ archive:=input.archive
  var rows []Row;var sources []Source
  seen:=map[string]bool{};found:=map[string]bool{};budget:=poMaxBytes
- e=poWalk(archive,"",dir,0,&budget,func(z *zip.File,name string)error{
+ e:=poWalk(archive,"",dir,0,&budget,func(z *zip.File,name string)error{
  u:=poUnit(name);if u!=""{seen[u]=true};if poAnnex(name)!=1{return nil}
  if z.UncompressedSize64>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
  rr,src,e:=readAnnex(z);if e!=nil{return fmt.Errorf("%s: %w",name,e)}
@@ -25,9 +28,10 @@ func processPO1(source,dest string,log func(string),bases ...string)error{
  if found[u]{return fmt.Errorf("Anexo 1 duplicado U%s",u)}
  for _,r:=range rr{if poNumber(r[0])!=u{return fmt.Errorf("unidad de fila incompatible: %s",name)}}
  found[u]=true;src.Unit=u;src.File=name;sources=append(sources,src);rows=append(rows,rr...);log(fmt.Sprintf("U%s: %d registros",u,len(rr)));return nil
- });if e!=nil{return e}
+ },input.observeDeclaredUnit(seen));if e!=nil{return e}
+ if e:=checkPOCoverage(input.expected,seen,found,func(string)int{return 1},func(string)bool{return true});e!=nil{return e}
  if len(rows)==0{return fmt.Errorf("sin Anexos 1")}
- for u:=range seen{if !found[u]{return fmt.Errorf("falta Anexo 1 de U%s",u)}}
+ if len(input.expected)>0{log("Cobertura de Anexos 1 verificada contra la nómina esperada.")}
  if _,e=index(rows);e!=nil{return e}
  sort.SliceStable(rows,func(i,j int)bool{a,_:=strconv.Atoi(rows[i][0]);b,_:=strconv.Atoi(rows[j][0]);if a!=b{return a<b};return rows[i].key()<rows[j].key()})
  if len(bases)>0{

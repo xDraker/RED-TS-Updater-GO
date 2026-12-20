@@ -31,21 +31,27 @@ func cell(f *excelize.File, s string, c, r int, raw bool) (string, error) {
 	v, e := f.GetCellValue(s, a, excelize.Options{RawCellValue: raw})
 	return strings.TrimSpace(v), e
 }
-func normalizeTime(v string, seconds bool) string {
+func parseClock(v string) (int, error) {
 	v = strings.TrimSpace(v)
-	if v == "" {
-		return v
-	}
 	if n, e := strconv.ParseFloat(v, 64); e == nil && n >= 0 && n < 1 {
-		t := int(math.Round(n * 86400))
-		return clock(t, seconds || t%60 != 0)
+		// Excel stores a fraction of a civil day. Match Anexo 8's
+		// conversion, keeping the result in the same day at midnight.
+		return int(math.Min(86399, math.Round(n*86400))), nil
 	}
 	for _, layout := range []string{"15:04:05", "15:04", "3:04:05 PM", "3:04 PM"} {
 		if t, e := time.Parse(layout, strings.ToUpper(v)); e == nil {
-			return clock(t.Hour()*3600+t.Minute()*60+t.Second(), seconds || strings.Count(v, ":") == 2)
+			return t.Hour()*3600 + t.Minute()*60 + t.Second(), nil
 		}
 	}
-	return v
+	return 0, fmt.Errorf("hora inválida: %q", v)
+}
+func normalizeTime(v string, seconds bool) string {
+	v = strings.TrimSpace(v)
+	t, e := parseClock(v)
+	if e != nil {
+		return v
+	}
+	return clock(t, seconds || t%60 != 0 || strings.Count(v, ":") == 2)
 }
 func clock(t int, sec bool) string {
 	if sec {
@@ -53,57 +59,138 @@ func clock(t int, sec bool) string {
 	}
 	return fmt.Sprintf("%02d:%02d", t/3600, t/60%60)
 }
+func sourceCellError(s string, c, r int, err error) error {
+	axis, _ := excelize.CoordinatesToCellName(c, r)
+	col, _ := excelize.ColumnNumberToName(c)
+	return fmt.Errorf("hoja %q, fila %d, columna %s (%s): %w", s, r, col, axis, err)
+}
 func readTime(f *excelize.File, s string, c, r int) (string, error) {
 	a, _ := excelize.CoordinatesToCellName(c, r)
 	v, e := cell(f, s, c, r, true)
 	if e != nil {
-		return "", e
+		return "", sourceCellError(s, c, r, e)
+	}
+	kind, e := f.GetCellType(s, a)
+	if e != nil {
+		return "", sourceCellError(s, c, r, e)
+	}
+	if kind == excelize.CellTypeBool || kind == excelize.CellTypeError {
+		return "", sourceCellError(s, c, r, fmt.Errorf("hora inválida: %q", v))
+	}
+	t, e := parseClock(v)
+	if e != nil {
+		return "", sourceCellError(s, c, r, e)
 	}
 	id, e := f.GetCellStyle(s, a)
 	if e != nil {
-		return "", e
+		return "", sourceCellError(s, c, r, e)
 	}
 	st, e := f.GetStyle(id)
 	if e != nil {
-		return "", e
+		return "", sourceCellError(s, c, r, e)
 	}
 	sec := st.NumFmt == 21 || st.NumFmt == 47 || st.NumFmt == 46 || st.NumFmt == 19
 	if st.CustomNumFmt != nil {
 		sec = sec || strings.Contains(strings.ToLower(*st.CustomNumFmt), "s")
 	}
-	return normalizeTime(v, sec), nil
+	return clock(t, sec || t%60 != 0 || strings.Count(v, ":") == 2), nil
 }
-func readRows(f *excelize.File, s string, start int, annex bool) ([]Row, error) {
+
+var annexOneBaseColumns = [7]int{1, 2, 3, 4, 5, 6, 7}
+
+func annexOneHeader(rr []string) ([7]int, bool, error) {
+	var c [7]int
+	var duplicate string
+	for i, v := range rr {
+		var k int
+		switch headerKey(v) {
+		case "unidad", "unidadservicio", "unidadservicios", "unidaddeservicio", "unidaddeservicios", "unidadnegocio", "unidaddenegocio":
+			k = 0
+		case "codigousuario", "codusuario", "serviciousuario", "codigoserviciousuario", "codigodeserviciousuario", "codigousuarioservicio":
+			k = 1
+		case "sentido":
+			k = 2
+		case "tipodia", "tipodedia":
+			k = 3
+		case "tramohorario", "tramodehorario", "tramo":
+			k = 4
+		case "horainicio", "horadeinicio", "horainicioservicio", "horadeiniciodeservicio":
+			k = 5
+		case "horatermino", "horadetermino", "horaterminoservicio", "horadeterminodeservicio":
+			k = 6
+		default:
+			continue
+		}
+		if c[k] != 0 {
+			duplicate = v
+			continue
+		}
+		c[k] = i + 1
+	}
+	if c[2] == 0 || c[3] == 0 {
+		return c, false, nil
+	}
+	if duplicate != "" {
+		return c, true, fmt.Errorf("encabezado duplicado %q", duplicate)
+	}
+	for _, pos := range c {
+		if pos == 0 {
+			return c, true, fmt.Errorf("faltan columnas del encabezado de Anexo 1")
+		}
+	}
+	return c, true, nil
+}
+
+func readRows(f *excelize.File, s string, start int, _ bool) ([]Row, error) {
 	rr, e := f.GetRows(s)
 	if e != nil {
 		return nil, e
 	}
-	out := []Row{}
-	for i := start; i <= len(rr); i++ {
- if e:=checkStop();e!=nil{return nil,e}
-		var r Row
-		for j := 0; j < 7; j++ {
-			c := j + 1
-			if annex && j > 0 {
-				c++
+	// The base workbook is also the output template. Detect a moved known
+	// header instead of overwriting the wrong cells with fixed output columns.
+	if start == 3 && len(rr) >= 2 {
+		if c, known, err := annexOneHeader(rr[1]); known {
+			if err != nil {
+				return nil, fmt.Errorf("%s: hoja %q, fila 2: %w", f.Path, s, err)
 			}
-			if j >= 5 {
-				r[j], e = readTime(f, s, c, i)
-			} else {
-				r[j], e = cell(f, s, c, i, false)
-			}
-			if e != nil {
-				return nil, e
+			if c != annexOneBaseColumns {
+				return nil, fmt.Errorf("%s: hoja %q, fila 2: el Excel base requiere sus columnas en el orden A–G", f.Path, s)
 			}
 		}
+	}
+	rows, e := readAnnexOneRows(f, s, rr, start, annexOneBaseColumns)
+	if e != nil && f.Path != "" {
+		e = fmt.Errorf("%s: %w", f.Path, e)
+	}
+	return rows, e
+}
+
+func readAnnexOneRows(f *excelize.File, s string, rr [][]string, start int, c [7]int) ([]Row, error) {
+	var out []Row
+	for i := start; i <= len(rr); i++ {
+		if e := checkStop(); e != nil {
+			return nil, e
+		}
+		var r Row
+		r[0] = val(rr[i-1], c[0]-1)
 		if r[0] == "" {
 			continue
 		}
 		if _, e := strconv.Atoi(r[0]); e != nil {
-			return nil, fmt.Errorf("unidad inválida %q, %s fila %d", r[0], s, i)
+			return nil, sourceCellError(s, c[0], i, fmt.Errorf("unidad inválida %q", r[0]))
 		}
-		if r[1] == "" || r[5] == "" || r[6] == "" {
-			return nil, fmt.Errorf("registro incompleto %s fila %d", s, i)
+		for j := 1; j < 5; j++ {
+			r[j] = val(rr[i-1], c[j]-1)
+		}
+		if r[1] == "" {
+			return nil, sourceCellError(s, c[1], i, fmt.Errorf("registro incompleto: Código Usuario vacío"))
+		}
+		for j := 5; j < 7; j++ {
+			var e error
+			r[j], e = readTime(f, s, c[j], i)
+			if e != nil {
+				return nil, e
+			}
 		}
 		out = append(out, r)
 	}
@@ -123,6 +210,9 @@ func readAnnex(z *zip.File) ([]Row, Source, error) {
 	}
 	defer f.Close()
 	sheets := f.GetSheetList()
+	if len(sheets) == 0 {
+		return nil, src, fmt.Errorf("anexo sin hojas")
+	}
 	info := sheets[0]
 	for _, s := range sheets {
 		v, _ := cell(f, s, 1, 1, false)
@@ -140,21 +230,48 @@ func readAnnex(z *zip.File) ([]Row, Source, error) {
 	}
 	src.From, _ = cell(f, info, 4, 4, false)
 	src.To, _ = cell(f, info, 4, 5, false)
+	var table string
+	var rows [][]string
+	var columns [7]int
+	var first int
 	for _, s := range sheets {
-		for i := 1; i <= 25; i++ {
-			d, _ := cell(f, s, 4, i, false)
-			v, _ := cell(f, s, 5, i, false)
-			if strings.EqualFold(d, "Sentido") && strings.Contains(strings.ToUpper(v), "TIPO") {
-				rows, e := readRows(f, s, i+1, true)
-				src.Count = len(rows)
-				if e == nil && len(rows) == 0 {
-					e = fmt.Errorf("anexo vacío")
-				}
-				return rows, src, e
+		visible, e := f.GetSheetVisible(s)
+		if e != nil {
+			return nil, src, e
+		}
+		if !visible {
+			continue
+		}
+		rr, e := f.GetRows(s)
+		if e != nil {
+			return nil, src, e
+		}
+		for i, r := range rr {
+			if i >= 25 {
+				break
 			}
+			c, match, e := annexOneHeader(r)
+			if !match {
+				continue
+			}
+			if e != nil {
+				return nil, src, fmt.Errorf("hoja %q, fila %d: %w", s, i+1, e)
+			}
+			if table != "" {
+				return nil, src, fmt.Errorf("encabezado de Anexo 1 ambiguo: hoja %q fila %d y hoja %q fila %d", table, first-1, s, i+1)
+			}
+			table, rows, columns, first = s, rr, c, i+2
 		}
 	}
-	return nil, src, fmt.Errorf("encabezado no encontrado")
+	if table == "" {
+		return nil, src, fmt.Errorf("encabezado de Anexo 1 no encontrado en hojas visibles")
+	}
+	parsed, e := readAnnexOneRows(f, table, rows, first, columns)
+	src.Count = len(parsed)
+	if e == nil && len(parsed) == 0 {
+		e = fmt.Errorf("anexo vacío en hoja %q", table)
+	}
+	return parsed, src, e
 }
 func index(rows []Row) (map[string]Row, error) {
 	m := map[string]Row{}
