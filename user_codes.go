@@ -14,7 +14,20 @@ import (
 )
 
 type userCodeKey struct{ unit, ts string }
-type userCodeIndex map[userCodeKey]map[string]bool
+
+// Keep raw spelling as the value; compare codes without case differences.
+type userCodeIndex map[userCodeKey]map[string]string
+
+func putUserCode(options map[string]string, raw string) {
+	code := strings.TrimSpace(raw)
+	if code == "" {
+		return
+	}
+	key := strings.ToUpper(code)
+	if old, exists := options[key]; !exists || code < old {
+		options[key] = code
+	}
+}
 
 func userKey(unit, ts string) userCodeKey {
 	return userCodeKey{strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(unit)), "U"), strings.ToUpper(strings.TrimSpace(ts))}
@@ -27,9 +40,9 @@ func (codes userCodeIndex) add(unit, ts, code string) {
 		return
 	}
 	if codes[k] == nil {
-		codes[k] = map[string]bool{}
+		codes[k] = map[string]string{}
 	}
-	codes[k][code] = true
+	putUserCode(codes[k], code)
 }
 
 func (codes userCodeIndex) readReferences(refs []string) error {
@@ -109,7 +122,7 @@ func validateUserCodes(rows, embedded []Departure, refs []string, fallback func(
 		options := codes[key]
 		if len(options) == 1 {
 			if strings.TrimSpace(d[2]) == "" {
-				for code := range options {
+				for _, code := range options {
 					rows[i][2] = code
 				}
 				filled++
@@ -119,7 +132,7 @@ func validateUserCodes(rows, embedded []Departure, refs []string, fallback func(
 		issue, exists := issues[key]
 		if !exists {
 			issue.userCodeKey = key
-			for code := range options {
+			for _, code := range options {
 				issue.candidates = append(issue.candidates, code)
 			}
 			sort.Strings(issue.candidates)
@@ -161,7 +174,7 @@ func recoverOfficialUsers(codes userCodeIndex, log func(string)) error {
 		return err
 	}
 	for key, candidates := range pending {
-		for code := range candidates {
+		for _, code := range candidates {
 			codes.add(key.unit, key.ts, code)
 		}
 	}

@@ -286,3 +286,31 @@ func TestIntegratedPOPublishesNoPartialAnnexOne(t *testing.T) {
 		}
 	}
 }
+
+func TestUserCodeCaseDifferencesAreNotConflicts(t *testing.T) {
+	rows := []Departure{
+		{"14", "TEST-TS", "417E", "Ida", "Laboral", "06:00:00", "", "", "C2D"},
+		{"14", "TEST-TS", "417e", "Ida", "Laboral", "06:10:00", "", "", "C2D"},
+		{"14", "TEST-TS", "", "Ida", "Laboral", "06:20:00", "", "", "C2D"},
+	}
+	embedded := []Departure{{"14", "test-ts", "417e"}}
+	if err := validateUserCodes(rows, embedded, nil, nil, func(string) {}); err != nil {
+		t.Fatalf("las mayúsculas son equivalentes: %v", err)
+	}
+	if got := []string{rows[0][2], rows[1][2], rows[2][2]}; !reflect.DeepEqual(got, []string{"417E", "417e", "417E"}) {
+		t.Fatalf("cambió la escritura original o no se recuperó el código: %v", got)
+	}
+	f := excelize.NewFile()
+	defer f.Close()
+	if err := writeDepartures(f, rows, AnnexMeta{Unit: "14", Capacities: [][]string{{"C2D", "90"}}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.GetCellValue("417E", "D3"); err != nil || got != "417E" {
+		t.Fatalf("el itinerario perdió su código de cabecera: %q %v", got, err)
+	}
+	embedded = append(embedded, Departure{"14", "TEST-TS", "0417E"})
+	block := requireCodeBlock(t, validateUserCodes(rows, embedded, nil, nil, func(string) {}))
+	if len(block.issues) != 1 || !reflect.DeepEqual(block.issues[0].candidates, []string{"0417E", "417E"}) {
+		t.Fatalf("un cero inicial debe seguir distinguiendo códigos: %v", block.issues)
+	}
+}
