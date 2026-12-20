@@ -16,11 +16,11 @@ Reimplementada en Go con interfaz gráfica nativa Win32 y Excelize, con el objet
 
 ## Descarga
 
-[**Descargar desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions)
+[**Descargar una versión publicada**](https://github.com/xDraker/RED-TS-Updater-GO/releases) · [**Descargar previews desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions)
 
 En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.4.0-preview-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater-v2.4.0-preview.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
 
-> Versión 2.4.0 (preview): compilación y validación de esta versión pendientes de confirmación.
+Para una versión publicada, descarga `RED-TS-Updater-GO-vX.Y.Z-win-x64.zip` y su comprobante `.zip.sha256`. El ZIP incluye el EXE portátil, su `SHA256SUMS.txt` y los avisos de licencia. El EXE no tiene firma Authenticode.
 
 ## Módulos disponibles (v2.4.0)
 
@@ -143,7 +143,7 @@ El [Pull Request #1](https://github.com/xDraker/RED-TS-Updater-GO/pull/1) incorp
 - Pendiente validar resultados con anexos operacionales reales, incluidos traslados entre unidades.
 - Pendiente verificar el reemplazo de archivos de salida existentes.
 - La interfaz preliminar no incluye arrastrar y soltar.
-- No se ha declarado una versión estable ni publicado un release oficial.
+- Las compilaciones de CI no se publican como versiones estables.
 
 ## Proyecto original
 
@@ -171,3 +171,9 @@ RED/TS Updater es una herramienta independiente, no oficial ni afiliada al DTPM.
 RED/TS Updater GO es desarrollado bajo la dirección de xDraker con asistencia de inteligencia artificial, principalmente ChatGPT de OpenAI. La asistencia incluye generación y revisión de código, resolución de errores, diseño de interfaz, documentación y automatización. Los requisitos y decisiones del proyecto están bajo supervisión humana; la validación funcional continúa en curso.
 
 El proyecto adopta la etiqueta **Con asistencia de IA** de [AI Label](https://ai-label.org/index_es.html). El símbolo original se distribuye bajo CC0, independientemente de la licencia MIT del código propio.
+
+## Publicar una versión
+
+Solo el envío intencional de una etiqueta nueva `vX.Y.Z` que apunte a un commit de `main` publica una versión. Por ejemplo, una vez elegido y autorizado el número, crea la etiqueta sobre el commit aprobado (`git tag -a vX.Y.Z <commit-aprobado> -m "RED-TS Updater GO vX.Y.Z"`) y envía únicamente esa etiqueta (`git push origin refs/tags/vX.Y.Z`). No vuelvas a usar ni muevas etiquetas publicadas.
+
+El workflow primero prueba y compila el EXE en Windows, ejecuta las pruebas de la interfaz sobre ese EXE y comprueba el ZIP descargado. Solo entonces publica el ZIP y su SHA-256 en GitHub Releases. Los PR, los merges a `main` y las ejecuciones manuales de CI generan artefactos de prueba, sin publicar.

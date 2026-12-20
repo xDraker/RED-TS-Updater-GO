@@ -15,6 +15,9 @@ import (
 	"unsafe"
 )
 
+// appVersion is overridden for tagged Windows builds by the linker.
+var appVersion = "v2.4.0 Preview"
+
 var user = syscall.NewLazyDLL("user32.dll")
 var kernel = syscall.NewLazyDLL("kernel32.dll")
 var dialog = syscall.NewLazyDLL("comdlg32.dll")
@@ -283,7 +286,7 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | v2.4.0 Preview | MIT - xDraker"), 0x00CA0000, 100, 100, 850, 795, 0, 0, inst, 0)
+	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | "+appVersion+" | MIT - xDraker"), 0x00CA0000, 100, 100, 850, 795, 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}

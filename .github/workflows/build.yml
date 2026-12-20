@@ -3,6 +3,7 @@ name: Build RED-TS Updater GO
 on:
   push:
     branches: [main, feature/anexos-v2.1, feature/anexos-v2.4]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -13,11 +14,26 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      artifact: ${{ steps.version.outputs.artifact }}
+      executable: ${{ steps.version.outputs.executable }}
+      package: ${{ steps.version.outputs.package }}
+      commit: ${{ steps.version.outputs.commit }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+
+      - name: Test release tag policy
+        shell: pwsh
+        run: ./.github/scripts/release-version.ps1 -SelfTest
+
+      - name: Resolve package version
+        id: version
+        shell: pwsh
+        run: ./.github/scripts/release-version.ps1
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -36,43 +52,140 @@ jobs:
 
       - name: Generate Windows version resources
         shell: pwsh
+        env:
+          WINDOWS_VERSION: ${{ steps.version.outputs.windows_version }}
         run: |
           go install github.com/tc-hib/go-winres@v0.3.3
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go-winres simply --icon assets/app.ico --product-name "RED-TS Updater GO" --file-description "Actualizador de horarios e itinerarios RED-TS" --file-version 2.4.0.0 --product-version 2.4.0.0
+          go-winres simply --icon assets/app.ico --product-name "RED-TS Updater GO" --file-description "Actualizador de horarios e itinerarios RED-TS" --file-version $env:WINDOWS_VERSION --product-version $env:WINDOWS_VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build portable Windows EXE
         shell: pwsh
+        env:
+          EXE_NAME: ${{ steps.version.outputs.executable }}
+          WINDOWS_VERSION: ${{ steps.version.outputs.windows_version }}
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
         run: |
           $env:CGO_ENABLED="0"
           $env:GOOS="windows"
           $env:GOARCH="amd64"
-          go build -trimpath -ldflags "-H=windowsgui" -o "RED-TS-Updater-v2.4.0-preview.exe" .
+          go build -trimpath -ldflags "-H=windowsgui -X 'main.appVersion=$env:APP_VERSION'" -o $env:EXE_NAME .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-Item RED-TS-Updater-v2.4.0-preview.exe | Select-Object Name,Length
-          $hash = (Get-FileHash RED-TS-Updater-v2.4.0-preview.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  RED-TS-Updater-v2.4.0-preview.exe" | Set-Content SHA256SUMS.txt -Encoding ascii
-          Get-Content SHA256SUMS.txt
-          (Get-Item RED-TS-Updater-v2.4.0-preview.exe).VersionInfo | Format-List ProductName,FileVersion,FileDescription
-          Get-AuthenticodeSignature RED-TS-Updater-v2.4.0-preview.exe | Format-List Status
+          $info = (Get-Item $env:EXE_NAME).VersionInfo
+          if ($info.FileVersion -ne $env:WINDOWS_VERSION -or $info.ProductVersion -ne $env:WINDOWS_VERSION) {
+            throw 'El EXE no lleva los metadatos de versión correctos'
+          }
+          Get-AuthenticodeSignature $env:EXE_NAME | Format-List Status
 
       - name: Test the built EXE on Windows (C01)
         shell: pwsh
         timeout-minutes: 5
+        env:
+          EXE_NAME: ${{ steps.version.outputs.executable }}
+          REDTS_EXPECT_VERSION: ${{ steps.version.outputs.app_version }}
         run: |
-          $env:REDTS_SMOKE_EXE = (Resolve-Path RED-TS-Updater-v2.4.0-preview.exe).Path
+          $env:REDTS_SMOKE_EXE = (Resolve-Path $env:EXE_NAME).Path
           go test -count=1 -timeout=4m -run '^TestPortableC01$' -v .
 
-      - name: Upload Windows EXE
+      - name: Test the tagged title without publishing
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $env:CGO_ENABLED="0"
+          $env:GOOS="windows"
+          $env:GOARCH="amd64"
+          $env:REDTS_EXPECT_VERSION = 'v3.14.159'
+          $env:REDTS_SMOKE_EXE = Join-Path $env:RUNNER_TEMP 'RED-TS-title-test.exe'
+          go build -trimpath -ldflags "-H=windowsgui -X 'main.appVersion=$env:REDTS_EXPECT_VERSION'" -o $env:REDTS_SMOKE_EXE .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -count=1 -timeout=4m -run '^TestPortableC01$/^exporta$' -v .
+
+      - name: Package the tested portable EXE
+        shell: pwsh
+        env:
+          EXE_NAME: ${{ steps.version.outputs.executable }}
+          ZIP_NAME: ${{ steps.version.outputs.package }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exeHash = (Get-FileHash -LiteralPath $env:EXE_NAME -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$exeHash  $env:EXE_NAME`n" | Set-Content SHA256SUMS.txt -Encoding ascii -NoNewline
+          $files = @($env:EXE_NAME, 'SHA256SUMS.txt', 'LICENSE', 'AI-ASSISTANCE.md', 'assets/ai-label_banner-assisted-by-ai_es.svg')
+          Compress-Archive -LiteralPath $files -DestinationPath $env:ZIP_NAME
+          $zipHash = (Get-FileHash -LiteralPath $env:ZIP_NAME -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipHash  $env:ZIP_NAME`n" | Set-Content "$env:ZIP_NAME.sha256" -Encoding ascii -NoNewline
+
+      - name: Upload Windows EXE and ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: RED-TS-Updater-GO-v2.4.0-preview-win-x64
+          name: ${{ steps.version.outputs.artifact }}
           path: |
-            RED-TS-Updater-v2.4.0-preview.exe
+            ${{ steps.version.outputs.executable }}
+            ${{ steps.version.outputs.package }}
+            ${{ steps.version.outputs.package }}.sha256
             SHA256SUMS.txt
             LICENSE
             AI-ASSISTANCE.md
             assets/ai-label_banner-assisted-by-ai_es.svg
           if-no-files-found: error
           retention-days: 30
+
+  verify-package:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Retrieve exact Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: dist
+      - name: Verify the downloadable ZIP and EXE
+        env:
+          ZIP_NAME: ${{ needs.build.outputs.package }}
+          EXE_NAME: ${{ needs.build.outputs.executable }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c "$ZIP_NAME.sha256"
+          unzip -t "$ZIP_NAME"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$EXE_NAME" SHA256SUMS.txt LICENSE AI-ASSISTANCE.md ai-label_banner-assisted-by-ai_es.svg | sort > "$dir/expected"
+          unzip -Z1 "$ZIP_NAME" | sort | diff - "$dir/expected"
+          unzip -q "$ZIP_NAME" -d "$dir/contents"
+          (cd "$dir/contents" && sha256sum -c SHA256SUMS.txt)
+          cmp "$EXE_NAME" "$dir/contents/$EXE_NAME"
+
+  publish-release:
+    runs-on: ubuntu-latest
+    needs: [build, verify-package]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.forced
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - name: Retrieve the verified release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: dist
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          EXPECTED_COMMIT: ${{ needs.build.outputs.commit }}
+          ZIP_NAME: ${{ needs.build.outputs.package }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          real_commit="$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$TAG" --jq .sha)"
+          test "$real_commit" = "$EXPECTED_COMMIT"
+          cd dist
+          sha256sum -c "$ZIP_NAME.sha256"
+          gh release create "$TAG" "$ZIP_NAME" "$ZIP_NAME.sha256" \
+            --verify-tag --generate-notes --title "RED-TS Updater GO $TAG" \
+            --notes "ZIP portátil para Windows x64. Incluye sumas SHA-256 para comprobar su integridad. El ejecutable no tiene firma Authenticode."
