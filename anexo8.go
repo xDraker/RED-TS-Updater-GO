@@ -82,6 +82,9 @@ func processDepartures(input,dest string,convert bool,log func(string),reference
  return processDepartureOutput(input,dest,convert,0,true,log,reference...)
 }
 func processDepartureOutput(input,dest string,convert bool,output int,overwrite bool,log func(string),reference ...string)error{
+ return processDepartureOutputWithInputs(input,dest,convert,output,overwrite,log,nil,reference...)
+}
+func processDepartureOutputWithInputs(input,dest string,convert bool,output int,overwrite bool,log func(string),extraInputs []string,reference ...string)error{
  a,_:=filepath.Abs(input);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al origen")}
  var all []Departure;var embedded []Departure;var meta AnnexMeta; metas:=map[string]AnnexMeta{}
  read:=func(f *excelize.File,name string)error{
@@ -106,9 +109,9 @@ func processDepartureOutput(input,dest string,convert bool,output int,overwrite 
  if len(all)==0{return fmt.Errorf("sin anexos válidos")}
  if e:=validateUserCodes(all,embedded,reference,recoverOfficialUsers,log);e!=nil{return e}
  sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})
- return saveDepartureOutputs(all,meta,metas,dest,true,output,overwrite,log)
+ return saveDepartureOutputs(all,meta,metas,dest,true,output,overwrite,log,append(append([]string{input},reference...),extraInputs...)...)
 }
-func saveDepartureOutputs(all []Departure,meta AnnexMeta,metas map[string]AnnexMeta,dest string,convert bool,output int,overwrite bool,log func(string))error{
+func saveDepartureOutputs(all []Departure,meta AnnexMeta,metas map[string]AnnexMeta,dest string,convert bool,output int,overwrite bool,log func(string),inputs ...string)error{
  type job struct{path string;rows []Departure;meta AnnexMeta;multi bool}
  var jobs []job
  if output!=1{jobs=append(jobs,job{dest,all,meta,convert&&len(metas)>1})}
@@ -117,14 +120,25 @@ func saveDepartureOutputs(all []Departure,meta AnnexMeta,metas map[string]AnnexM
   units:=[]string{};grouped:=map[string][]Departure{};for u:=range metas{units=append(units,u)};sort.Strings(units);for _,d:=range all{grouped[d[0]]=append(grouped[d[0]],d)}
   for _,u:=range units{m:=metas[u];safe:=func(s string)string{return strings.Map(func(r rune)rune{if r>='0'&&r<='9'||r=='-'{return r};return -1},s)};name:=fmt.Sprintf("PO %s U%s - Anexo 8.xlsx",safe(m.Year),safe(u));jobs=append(jobs,job{filepath.Join(dir,name),grouped[u],m,false})}
  }
- seen:=map[string]bool{};for _,j:=range jobs{p:=strings.ToLower(filepath.Clean(j.path));if seen[p]{return fmt.Errorf("nombre de salida duplicado: %s",j.path)};seen[p]=true;if st,e:=os.Stat(j.path);e==nil{if st.IsDir()||!overwrite{return fmt.Errorf("destino existente: %s",j.path)}}else if !os.IsNotExist(e){return e}}
+ staged:=make([]stagedExport,0,len(jobs))
+ defer func(){for _,j:=range staged{if j.stage!=""{os.Remove(j.stage)}}}()
+ seen:=map[string]bool{}
  for _,j:=range jobs{
-  if e:=checkStop();e!=nil{return e}
-  log("Generando "+j.path)
-  e:=func()error{f:=excelize.NewFile();defer f.Close();if j.multi{if e:=writeMulti(f,j.rows,metas,log);e!=nil{return e}}else{if e:=writeDepartures(f,j.rows,j.meta,convert);e!=nil{return e}}
-  if e:=os.MkdirAll(filepath.Dir(j.path),0755);e!=nil{return e};tmp,e:=os.CreateTemp(filepath.Dir(j.path),"redts-*.xlsx");if e!=nil{return e};name:=tmp.Name();tmp.Close();defer os.Remove(name);if e=f.SaveAs(name);e!=nil{return e};if e:=checkStop();e!=nil{return e};return os.Rename(name,j.path)}()
-  if e!=nil{return fmt.Errorf("%s: %w",j.path,e)};log("Guardado: "+j.path)
+  p:=strings.ToLower(filepath.Clean(j.path));if seen[p]{return fmt.Errorf("nombre de salida duplicado: %s",j.path)};seen[p]=true
+  item,e:=prepareExport(j.path,overwrite,inputs...);if e!=nil{return e};staged=append(staged,item)
  }
+ for i,j:=range jobs{
+  log("Generando "+j.path)
+  name,e:=stageExport(j.path,func(p string)error{
+   f:=excelize.NewFile();defer f.Close()
+   if j.multi{if e:=writeMulti(f,j.rows,metas,log);e!=nil{return e}}else{if e:=writeDepartures(f,j.rows,j.meta,convert);e!=nil{return e}}
+   return f.SaveAs(p)
+  })
+  if e!=nil{return fmt.Errorf("%s: %w",j.path,e)}
+  staged[i].stage=name
+ }
+ if e:=publishExports(staged);e!=nil{return e}
+ for _,j:=range jobs{log("Guardado: "+j.path)}
  log(fmt.Sprintf("Total: %d salidas, %d archivos",len(all),len(jobs)));return nil
 }
 

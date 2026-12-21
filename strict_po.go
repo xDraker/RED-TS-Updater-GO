@@ -30,7 +30,7 @@ func integratedPO(source, reference, dest string, output int, overwrite, compres
 	run := func(target string) error {
 		if products[0] {
 			log("Generando horarios RED/TS")
-			if e := processPO1Input(input, filepath.Join(target, "Horarios RED-TS.xlsx"), dir, log); e != nil {
+			if e := processPO1Input(input, filepath.Join(target, "Horarios RED-TS.xlsx"), dir, false, log); e != nil {
 				return e
 			}
 		}
@@ -47,7 +47,7 @@ func integratedPO(source, reference, dest string, output int, overwrite, compres
 		return nil
 	}
 	if compress {
-		return compressedOutput(dest, overwrite, run)
+		return compressedOutput(dest, overwrite, run, input.archive, reference)
 	}
 	if _, e := os.Stat(dest); e == nil {
 		return fmt.Errorf("la carpeta de salida ya existe: %s; elija otro nombre", dest)

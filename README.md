@@ -81,7 +81,9 @@ En Anexo 8 y Anexo 4 → 8 se puede seleccionar un Excel o ZIP de referencia con
 5. Pulsar **PROCESAR ACTUALIZACIÓN**.
 6. Revisar el registro y abrir el Excel generado.
 
-El archivo de salida debe ser distinto del Excel base. Se recomienda utilizar un nombre nuevo durante las pruebas.
+El destino debe ser distinto de los archivos de entrada. Se recomienda utilizar un nombre nuevo durante las pruebas.
+
+El programa prepara el ZIP o Excel junto al destino antes de reemplazarlo. Si un archivo está abierto en Excel, ciérralo y vuelve a intentar. Para exportaciones de varios Excel, primero se generan todos y se intenta restaurar el conjunto anterior si falla la publicación de uno. Si no se puede completar la restauración, el error indica dónde quedó la copia anterior. Esta restauración no cubre un apagado abrupto ni garantiza recuperación si se cae la carpeta de red durante la operación; para entregas críticas de varios archivos, usa **ZIP**, que se publica como un solo archivo.
 
 ## Resultado
 
@@ -141,7 +143,7 @@ El [Pull Request #1](https://github.com/xDraker/RED-TS-Updater-GO/pull/1) incorp
 ## Estado y limitaciones
 
 - Pendiente validar resultados con anexos operacionales reales, incluidos traslados entre unidades.
-- Pendiente verificar el reemplazo de archivos de salida existentes.
+- Pendiente repetir la prueba de reemplazo con el EXE candidato en una carpeta de red corporativa (UNC).
 - La interfaz preliminar no incluye arrastrar y soltar.
 - Las compilaciones de CI no se publican como versiones estables.
 

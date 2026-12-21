@@ -182,5 +182,5 @@ func processPOInput(input poInput,reference,dest,dir string,output int,overwrite
 	embedded=append(embedded,applicablePOParameters(all,parameters,log)... )
  if e:=validateUserCodes(all,embedded,[]string{reference},nil,log);e!=nil{return e}
 	sort.SliceStable(all,func(i,j int)bool{for _,k:=range []int{0,1,4,3,5,8}{if all[i][k]!=all[j][k]{return all[i][k]<all[j][k]}};return false})
-	return saveDepartureOutputs(all,meta,metas,dest,true,output,overwrite,log)
+	return saveDepartureOutputs(all,meta,metas,dest,true,output,overwrite,log,input.archive,reference)
 }
