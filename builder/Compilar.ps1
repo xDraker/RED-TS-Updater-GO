@@ -138,6 +138,17 @@ try {
     Write-Host "Resultados: $dest"
     Start-Process explorer.exe -ArgumentList ('"' + $dest + '"')
    } finally { Pop-Location }
-  } finally { Run $git @('worktree','remove','--force',$work) }
+  } finally {
+   # Git for Windows may prompt when antivirus or Explorer holds a directory.
+   $env:GIT_ASK_YESNO = 'false'
+   try {
+    & $git -c core.askPass=false worktree remove --force $work
+    if ($LASTEXITCODE -ne 0) {
+     Write-Warning "No se pudo limpiar el worktree temporal: $work. Los resultados ya generados se conservan."
+    }
+   } catch {
+    Write-Warning "Limpieza temporal pendiente: $work"
+   }
+  }
  } finally { Pop-Location }
 } finally { Stop-Transcript | Out-Null }
