@@ -102,8 +102,11 @@ try {
     $env:GOOS = 'windows'
     $env:GOARCH = 'amd64'
     if ($Offline) { $env:GOPROXY = 'off'; $env:GOSUMDB = 'off' }
+    $env:GOFLAGS = ''
+    Run $go @('mod','tidy')
     Run $go @('mod','download')
     Run $go @('mod','verify')
+    $env:GOFLAGS = '-mod=readonly'
     Run $go @('test','./...')
     $line = Get-Content main_windows.go | Where-Object { $_ -match 'var appVersion = "v(\d+\.\d+\.\d+)' } | Select-Object -First 1
     if (!$line -or $line -notmatch 'var appVersion = "v(\d+\.\d+\.\d+)') { throw 'Version de aplicacion no identificada' }
