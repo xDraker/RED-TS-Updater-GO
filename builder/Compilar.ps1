@@ -21,7 +21,13 @@ if ($PSBoundParameters.Count -eq 0) {
   '3' {
    $Offline = $true
    $smoke = Read-Host 'Ejecutar pruebas del EXE? [S/n]'
-   if ($smoke -match '^(n|no)
+   if ($smoke -in @('n','no')) { $SkipSmoke = $true }
+  }
+ }
+}
+if ($Offline) { Write-Host 'Modo sin conexion: se requiere una referencia previamente descargada.' }
+if ($SkipSmoke) { Write-Host 'Modo rapido: se omiten las pruebas del EXE.' }
+else { Write-Host 'Las pruebas del EXE abriran y cerraran varias ventanas automaticamente.' }
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $root = $PSScriptRoot
