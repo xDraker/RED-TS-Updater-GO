@@ -9,3 +9,7 @@ Desde PowerShell: ` .\builder\Compilar.ps1 -Ref pr/10 ` (sin espacios interiores
 MinGit oficial se descarga con digest SHA-256 de GitHub y Go con SHA-256 de go.dev. MinGit se conserva una vez instalado; Go se selecciona segun go.mod. Los resultados locales llevan sufijo local y commit, no son releases oficiales. Se generan EXE, ZIP, SHA256 y registro. No se modifica main ni se publica nada. Las carpetas tools, cache, source, work, dist y logs son locales y se excluyen de Git.
 
 La compilacion incluye icono, recursos de version, pruebas unitarias y pruebas de interfaz existentes. No sustituye la validacion funcional manual ni la CI de publicacion. El ejecutable no esta firmado.
+
+### Menú inicial
+
+Al ejecutar `Compilar.cmd` sin argumentos, elige 1 (completa, predeterminada), 2 (rápida, omite pruebas del EXE), 3 (sin conexión, con opción de omitir pruebas del EXE) o 0 (salir). Los argumentos explícitos omiten el menú. El modo offline requiere una referencia y dependencias previamente descargadas.
