@@ -6,7 +6,7 @@
 
 ![Go](https://img.shields.io/badge/Go-1.23.2-00ADD8?logo=go&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/versión-2.4.0%20preview-orange)
+![Version](https://img.shields.io/badge/versión-2.5.0%20dev-orange)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Portable](https://img.shields.io/badge/distribución-portable-2ea44f)
 
@@ -16,13 +16,13 @@ Reimplementada en Go con interfaz gráfica nativa Win32 y Excelize, con el objet
 
 ## Descarga
 
-[**Descargar una versión publicada**](https://github.com/xDraker/RED-TS-Updater-GO/releases) · [**Descargar previews desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions)
+[**Descargar una versión publicada**](https://github.com/xDraker/RED-TS-Updater-GO/releases) · [**Descargar compilaciones de desarrollo desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions)
 
-En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.4.0-preview-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater-v2.4.0-preview.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
+En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.5.0-dev-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater-v2.5.0-dev.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
 
 Para una versión publicada, descarga `RED-TS-Updater-GO-vX.Y.Z-win-x64.zip` y su comprobante `.zip.sha256`. El ZIP incluye el EXE portátil, su `SHA256SUMS.txt` y los avisos de licencia. El EXE no tiene firma Authenticode.
 
-## Módulos disponibles (v2.4.0)
+## Módulos disponibles (v2.5.0)
 
 - Anexo 1: actualización de horarios.
 - Anexo 8: consolidación de itinerarios originales y convertidos.
@@ -47,7 +47,9 @@ Para una versión publicada, descarga `RED-TS-Updater-GO-vX.Y.Z-win-x64.zip` y s
 
 ## Descarga automática desde Anexo 4 → 8
 
-En la pestaña **Anexo 4 → 8**, dejar vacío el campo de origen, seleccionar el destino y pulsar **CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)**. El programa descargará el ZIP consolidado vigente, pero procesará únicamente los Anexos 4 de las unidades distintas de U2, U3, U4 y U5. El módulo PO DTPM conserva el procesamiento mixto de todas las unidades. Si se selecciona un Excel o ZIP local, se mantiene la conversión manual de Anexo 4.
+En la pestaña **Anexo 4 → 8**, dejar vacío el campo de origen, consultar los anexos DTPM, seleccionar los deseados en la lista múltiple, seleccionar el destino y pulsar **CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)**. El ZIP temporal se reutiliza; Actualizar listado descarta la copia anterior. El programa descargará el ZIP consolidado vigente, pero procesará únicamente los Anexos 4 de las unidades distintas de U2, U3, U4 y U5. El módulo PO DTPM conserva el procesamiento mixto de todas las unidades. Si se selecciona un Excel o ZIP local, se mantiene la conversión manual de Anexo 4.
+
+En Anexo 8, activar la descarga DTPM y consultar el listado antes de consolidar. Se puede combinar con un Excel o ZIP local. El listado se obtiene del ZIP consolidado descargado temporalmente; no se descargan Excel individuales.
 
 ## PO Consolidado DTPM
 
@@ -74,7 +76,7 @@ En Anexo 8 y Anexo 4 → 8 se puede seleccionar un Excel o ZIP de referencia con
 
 ## Uso
 
-1. Ejecutar `RED-TS-Updater-v2.4.0-preview.exe`.
+1. Ejecutar `RED-TS-Updater-v2.5.0-dev.exe`.
 2. Seleccionar el Excel base vigente (.xlsx).
 3. Seleccionar el ZIP con los Anexos N.º 1.
 4. Indicar el archivo Excel de salida.
@@ -118,8 +120,8 @@ go test ./...
 $env:CGO_ENABLED = "0"
 $env:GOOS = "windows"
 $env:GOARCH = "amd64"
-go build -trimpath -ldflags "-s -w -H=windowsgui" -o RED-TS-Updater-v2.4.0-preview.exe .
-Get-FileHash RED-TS-Updater-v2.4.0-preview.exe -Algorithm SHA256
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o RED-TS-Updater-v2.5.0-dev.exe .
+Get-FileHash RED-TS-Updater-v2.5.0-dev.exe -Algorithm SHA256
 ```
 
 ## Estructura del proyecto
