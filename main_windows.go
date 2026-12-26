@@ -16,7 +16,7 @@ import (
 )
 
 // appVersion is overridden for tagged Windows builds by the linker.
-var appVersion = "v2.5.0"
+var appVersion = "v2.5.0 Dev"
 
 var user = syscall.NewLazyDLL("user32.dll")
 var kernel = syscall.NewLazyDLL("kernel32.dll")
@@ -43,7 +43,7 @@ var auto8 bool
 var auto8Check uintptr
 var include8 bool
 var include8Check uintptr
-var poSelectButton, poList uintptr
+var poSelectButton, poList, poRefreshButton uintptr
 var poCacheDir, poCacheArchive string
 var poChoices []poChoice
 var poListOpen bool
@@ -52,11 +52,11 @@ type poQueryResult struct { dir, archive string; choices []poChoice; err error }
 func selectorActive()bool{return mode==1&&auto8||mode==2&&strings.TrimSpace(text(fields[0]))==""}
 func closePOList(){poListOpen=false;user.NewProc("ShowWindow").Call(poList,0);user.NewProc("ShowWindow").Call(logBox,5)}
 func resetPOSelector(){closePOList();poChoices=nil;send.Call(poList,0x184,0,0);set(poSelectButton,"Consultar anexos DTPM...")}
-func refreshPOSelector(){show:=uintptr(0);if selectorActive(){show=5}else{closePOList()};user.NewProc("ShowWindow").Call(poSelectButton,show)}
+func refreshPOSelector(){show:=uintptr(0);if selectorActive(){show=5}else{closePOList()};user.NewProc("ShowWindow").Call(poSelectButton,show);user.NewProc("ShowWindow").Call(poRefreshButton,show)}
 func populatePOSelector(){resetPOSelector();for _,c:=range cachedChoices{if eligiblePOChoice(c,mode,include8){poChoices=append(poChoices,c);send.Call(poList,0x180,0,ptr(fmt.Sprintf("U%s | Anexo %d | %s",c.Unit,c.Annex,c.Name)))}};send.Call(poList,0x185,1,^uintptr(0));set(poSelectButton,"Seleccionar anexos DTPM...")}
 var cachedChoices []poChoice
 func selectedPOChoices()map[string]bool{m:=map[string]bool{};for i,c:=range poChoices{v,_,_:=send.Call(poList,0x187,uintptr(i),0);if v==1{m[c.Name]=true}};return m}
-func selectorBusy(on bool){busy=on;v:=uintptr(1);stop:=uintptr(0);if on{v=0;stop=1};for _,h:=range []uintptr{poSelectButton,poList,auto8Check,include8Check,zipButton,poRosterEdit}{enable.Call(h,v)};for _,group:=range [][]uintptr{buttons[:],tabs[:],fields[:],outputButtons[:],poChecks[:]}{for _,h:=range group{enable.Call(h,v)}};enable.Call(stopButton,stop)}
+func selectorBusy(on bool){busy=on;v:=uintptr(1);stop:=uintptr(0);if on{v=0;stop=1};for _,h:=range []uintptr{poSelectButton,poRefreshButton,poList,auto8Check,include8Check,zipButton,poRosterEdit}{enable.Call(h,v)};for _,group:=range [][]uintptr{buttons[:],tabs[:],fields[:],outputButtons[:],poChecks[:]}{for _,h:=range group{enable.Call(h,v)}};enable.Call(stopButton,stop)}
 func wantsZip()bool{return zipEnabled&&(mode==3||mode!=0&&outputMode!=0)}
 func outputExt()string{if wantsZip(){return ".zip"};return ".xlsx"}
 var outputButtons [3]uintptr
@@ -227,7 +227,7 @@ func wnd(h, m, w, l uintptr) uintptr {
             }
 			stopRequested.Store(false)
             busy = true
-            enable.Call(poSelectButton,0);enable.Call(poList,0);enable.Call(include8Check,0);enable.Call(auto8Check,0);enable.Call(stopButton,1);enable.Call(zipButton,0);enable.Call(poRosterEdit,0);for _,v:=range poChecks{enable.Call(v,0)}
+            enable.Call(poRefreshButton,0);enable.Call(poSelectButton,0);enable.Call(poList,0);enable.Call(include8Check,0);enable.Call(auto8Check,0);enable.Call(stopButton,1);enable.Call(zipButton,0);enable.Call(poRosterEdit,0);for _,v:=range poChecks{enable.Call(v,0)}
 			for _, v := range append(append(append(buttons[:],tabs[:]...),outputButtons[:]...),fields[:]...) {
 				enable.Call(v, 0)
 			}
@@ -263,7 +263,7 @@ func wnd(h, m, w, l uintptr) uintptr {
         s:=result.message
 		appendLog(s)
 		busy = false
-        enable.Call(poSelectButton,1);enable.Call(poList,1);enable.Call(include8Check,1);enable.Call(auto8Check,1);enable.Call(stopButton,0);enable.Call(zipButton,1);enable.Call(poRosterEdit,1);for _,v:=range poChecks{enable.Call(v,1)}
+        enable.Call(poRefreshButton,1);enable.Call(poSelectButton,1);enable.Call(poList,1);enable.Call(include8Check,1);enable.Call(auto8Check,1);enable.Call(stopButton,0);enable.Call(zipButton,1);enable.Call(poRosterEdit,1);for _,v:=range poChecks{enable.Call(v,1)}
 		for _, v := range append(append(append(buttons[:],tabs[:]...),outputButtons[:]...),fields[:]...) {
 			enable.Call(v, 1)
 		}
@@ -341,7 +341,8 @@ func main() {
  poChecks[0]=control("BUTTON","Generar horarios RED/TS (Anexo 1)",3,24,368,370,25,305)
  poChecks[1]=control("BUTTON","Generar Anexo 8",3,410,368,380,25,306)
  poSelectButton=control("BUTTON","Consultar anexos DTPM...",0,24,395,550,25,310)
- poList=control("LISTBOX","",0x800000|0x200000|0x800|0x8|0x10000,20,515,790,220,312)
+ poRefreshButton=control("BUTTON","Actualizar listado",0,590,395,220,25,311)
+ poList=control("LISTBOX","",0x800000|0x200000|0x8|0x10000,20,515,790,220,312)
  buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 422, 520, 45, 104)
 	stopButton=control("BUTTON","DETENER PROCESO",0,555,422,255,45,105);enable.Call(stopButton,0)
  control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 487, 790, 22, 0)
