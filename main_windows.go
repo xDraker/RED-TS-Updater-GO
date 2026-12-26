@@ -43,20 +43,23 @@ var auto8 bool
 var auto8Check uintptr
 var include8 bool
 var include8Check uintptr
-var poSelectButton, poList, poRefreshButton uintptr
+var poSelectButton, poList, poRefreshButton, poAllButton uintptr
+var poSelections [4]map[string]bool
 var poCacheDir, poCacheArchive string
 var poChoices []poChoice
 var poListOpen bool
 var poQueryResults = make(chan poQueryResult,1)
 type poQueryResult struct { dir, archive string; choices []poChoice; err error }
 func selectorActive()bool{return mode==1&&auto8||mode==2&&strings.TrimSpace(text(fields[0]))==""}
-func closePOList(){poListOpen=false;user.NewProc("ShowWindow").Call(poList,0);user.NewProc("ShowWindow").Call(logBox,5)}
+func closePOList(){poListOpen=false;user.NewProc("ShowWindow").Call(poAllButton,0);user.NewProc("ShowWindow").Call(poList,0);user.NewProc("ShowWindow").Call(logBox,5)}
 func resetPOSelector(){closePOList();poChoices=nil;send.Call(poList,0x184,0,0);set(poSelectButton,"Consultar anexos DTPM...")}
 func refreshPOSelector(){show:=uintptr(0);if selectorActive(){show=5}else{closePOList()};user.NewProc("ShowWindow").Call(poSelectButton,show);user.NewProc("ShowWindow").Call(poRefreshButton,show)}
-func populatePOSelector(){resetPOSelector();for _,c:=range cachedChoices{if eligiblePOChoice(c,mode,include8){poChoices=append(poChoices,c);send.Call(poList,0x180,0,ptr(fmt.Sprintf("U%s | Anexo %d | %s",c.Unit,c.Annex,c.Name)))}};send.Call(poList,0x185,1,^uintptr(0));set(poSelectButton,"Seleccionar anexos DTPM...")}
+func populatePOSelector(){resetPOSelector();for _,c:=range cachedChoices{if eligiblePOChoice(c,mode,include8){poChoices=append(poChoices,c);send.Call(poList,0x180,0,ptr(fmt.Sprintf("U%s | Anexo %d | %s",c.Unit,c.Annex,c.Name)))}};for i,c:=range poChoices{if poSelections[mode]==nil||poSelections[mode][c.Name]{send.Call(poList,0x185,1,uintptr(i))}};updatePOCount()}
+func updatePOCount(){set(poSelectButton,fmt.Sprintf("Seleccionar anexos DTPM (%d/%d)",len(selectedPOChoices()),len(poChoices)))}
+func rememberPOSelection(){if len(poChoices)>0{poSelections[mode]=selectedPOChoices()}}
 var cachedChoices []poChoice
 func selectedPOChoices()map[string]bool{m:=map[string]bool{};for i,c:=range poChoices{v,_,_:=send.Call(poList,0x187,uintptr(i),0);if v==1{m[c.Name]=true}};return m}
-func selectorBusy(on bool){busy=on;v:=uintptr(1);stop:=uintptr(0);if on{v=0;stop=1};for _,h:=range []uintptr{poSelectButton,poRefreshButton,poList,auto8Check,include8Check,zipButton,poRosterEdit}{enable.Call(h,v)};for _,group:=range [][]uintptr{buttons[:],tabs[:],fields[:],outputButtons[:],poChecks[:]}{for _,h:=range group{enable.Call(h,v)}};enable.Call(stopButton,stop)}
+func selectorBusy(on bool){busy=on;v:=uintptr(1);stop:=uintptr(0);if on{v=0;stop=1};for _,h:=range []uintptr{poSelectButton,poRefreshButton,poAllButton,poList,auto8Check,include8Check,zipButton,poRosterEdit}{enable.Call(h,v)};for _,group:=range [][]uintptr{buttons[:],tabs[:],fields[:],outputButtons[:],poChecks[:]}{for _,h:=range group{enable.Call(h,v)}};enable.Call(stopButton,stop)}
 func wantsZip()bool{return zipEnabled&&(mode==3||mode!=0&&outputMode!=0)}
 func outputExt()string{if wantsZip(){return ".zip"};return ".xlsx"}
 var outputButtons [3]uintptr
@@ -85,7 +88,7 @@ func defaultOutputName(n int) string {return []string{"Horarios RED-TS actualiza
 func rememberOutput(){v:=strings.TrimSpace(text(fields[2]));if v==""{return};outputFolder=filepath.Dir(v);name:=filepath.Base(v);ext:=filepath.Ext(name);if strings.EqualFold(ext,".xlsx")||strings.EqualFold(ext,".zip"){name=strings.TrimSuffix(name,ext)};outputNames[mode]=name}
 func tabOutput()string{name:=outputNames[mode];if name==""{name=defaultOutputName(mode)};return filepath.Join(outputFolder,name+outputExt())}
 func switchMode(n int) {
- resetPOSelector();rememberOutput();for i:=0;i<2;i++ {saved[mode][i]=text(fields[i])};mode=n
+ rememberPOSelection();resetPOSelector();rememberOutput();for i:=0;i<2;i++ {saved[mode][i]=text(fields[i])};mode=n
  names:= [4][3]string{{"1. Excel base vigente (opcional)","2. ZIP Anexos 1 (vacío = descargar PO)","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","2. Referencia de códigos (Excel o ZIP)","3. Excel consolidado"},{"1. Anexo 4 Excel o ZIP (vacío = descargar PO vigente)","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"},{"1. PO DTPM: URL o ZIP local (vacío = buscar vigente)","2. Referencia de códigos (opcional)","3. Anexo 8 de salida"}}
  for i:=range fields {set(labels[i],names[n][i]);if i==2{if outputFolder!=""{set(fields[i],tabOutput())}else{set(fields[i],"")}}else{set(fields[i],saved[n][i])};show:=uintptr(5);for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
  for i,v:=range tabs {state:=uintptr(0);if i==n{state=1};send.Call(v,0xF1,state,0)}
@@ -185,13 +188,15 @@ func wnd(h, m, w, l uintptr) uintptr {
             if id==105 {stopRequested.Store(true);enable.Call(stopButton,0);appendLog("Cancelación solicitada; esperando punto seguro...")}
 			return 0
 		}
-		if id==310&&selectorActive(){
- if poCacheArchive!=""{if len(poChoices)==0{populatePOSelector()};if poListOpen{closePOList()}else{poListOpen=true;user.NewProc("ShowWindow").Call(logBox,0);user.NewProc("ShowWindow").Call(poList,5)};return 0}
+		if id==312&&w>>16==1{rememberPOSelection();updatePOCount();return 0}
+ if id==313&&poListOpen{v:=uintptr(1);if len(selectedPOChoices())==len(poChoices){v=0};send.Call(poList,0x185,v,^uintptr(0));rememberPOSelection();updatePOCount();return 0}
+ if id==310&&selectorActive(){
+ if poCacheArchive!=""{if len(poChoices)==0{populatePOSelector()};if poListOpen{closePOList()}else{poListOpen=true;user.NewProc("ShowWindow").Call(logBox,0);user.NewProc("ShowWindow").Call(poList,5);user.NewProc("ShowWindow").Call(poAllButton,5)};return 0}
  stopRequested.Store(false);selectorBusy(true);appendLog("DTPM publica un ZIP consolidado; se descargará temporalmente para listar anexos.")
  go func(){dir,e:=os.MkdirTemp("","redts-select-*");var archive string;var choices []poChoice;logger:=func(s string){logs<-s;post.Call(h,0x8001,0,0)};if e==nil{archive,e=poDownload("",dir,logger)};if e==nil{choices,e=listPOChoices(archive,dir)};poQueryResults<-poQueryResult{dir,archive,choices,e};post.Call(h,0x8003,0,0)}();return 0}
- if id==311&&selectorActive(){resetPOSelector();if poCacheDir!=""{os.RemoveAll(poCacheDir)};poCacheDir="";poCacheArchive="";cachedChoices=nil;return 0}
- if id==308&&mode==2{include8=!include8;updateOutput();if poCacheArchive!=""{populatePOSelector()};return 0}
- if id==307&&mode==1{auto8=!auto8;updateOutput();if auto8&&poCacheArchive!=""{populatePOSelector()};return 0}
+ if id==311&&selectorActive(){resetPOSelector();if poCacheDir!=""{os.RemoveAll(poCacheDir)};poCacheDir="";poCacheArchive="";cachedChoices=nil;poSelections=[4]map[string]bool{};return 0}
+ if id==308&&mode==2{rememberPOSelection();include8=!include8;poSelections[mode]=nil;updateOutput();if poCacheArchive!=""{populatePOSelector()};return 0}
+ if id==307&&mode==1{rememberPOSelection();auto8=!auto8;updateOutput();if auto8&&poCacheArchive!=""{populatePOSelector()};return 0}
  if id==305||id==306{poProducts[id-305]=!poProducts[id-305];updateOutput();return 0}
  if id==304{zipEnabled=!zipEnabled;updateOutput();return 0}
  if id>=301&&id<=303&&mode!=0{outputMode=id-301;updateOutput();return 0}
@@ -257,7 +262,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 		}
 	case 0x8003:
- r:=<-poQueryResults;selectorBusy(false);if r.err!=nil{if r.dir!=""{os.RemoveAll(r.dir)};appendLog("Consulta DTPM: "+r.err.Error());return 0};poCacheDir=r.dir;poCacheArchive=r.archive;cachedChoices=r.choices;populatePOSelector();poListOpen=true;user.NewProc("ShowWindow").Call(logBox,0);user.NewProc("ShowWindow").Call(poList,5);return 0
+ r:=<-poQueryResults;selectorBusy(false);if r.err!=nil{if r.dir!=""{os.RemoveAll(r.dir)};appendLog("Consulta DTPM: "+r.err.Error());return 0};poCacheDir=r.dir;poCacheArchive=r.archive;cachedChoices=r.choices;populatePOSelector();poListOpen=true;user.NewProc("ShowWindow").Call(logBox,0);user.NewProc("ShowWindow").Call(poList,5);user.NewProc("ShowWindow").Call(poAllButton,5);return 0
  case 0x8002:
 		result := <-results
         s:=result.message
@@ -342,12 +347,14 @@ func main() {
  poChecks[1]=control("BUTTON","Generar Anexo 8",3,410,368,380,25,306)
  poSelectButton=control("BUTTON","Consultar anexos DTPM...",0,24,395,550,25,310)
  poRefreshButton=control("BUTTON","Actualizar listado",0,590,395,220,25,311)
- poList=control("LISTBOX","",0x800000|0x200000|0x8|0x10000,20,515,790,220,312)
+ poList=control("LISTBOX","",0x800000|0x200000|0x8|0x10000|1,20,545,790,190,312)
+ poAllButton=control("BUTTON","Seleccionar / desmarcar todos",0,20,515,790,26,313)
  buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 422, 520, 45, 104)
 	stopButton=control("BUTTON","DETENER PROCESO",0,555,422,255,45,105);enable.Call(stopButton,0)
  control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 487, 790, 22, 0)
 	logBox = control("EDIT", "", 0x800000|0x200000|0x804|0x40, 20, 515, 790, 220, 0)
  user.NewProc("SetWindowPos").Call(poList,0,0,0,0,0,0x13)
+ user.NewProc("SetWindowPos").Call(poAllButton,0,0,0,0,0,0x13)
 	switchMode(0)
 	user.NewProc("ShowWindow").Call(window, 5)
 	var m winmsg
