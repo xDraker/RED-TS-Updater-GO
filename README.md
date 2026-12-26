@@ -105,6 +105,10 @@ Se generan también las hojas **Control actualización** y **Cambios**, con esta
 
 Las horas se guardan como texto para evitar problemas de visualización de Excel. Por ejemplo, 05:30 y 05:30:00 se consideran equivalentes al comparar horarios.
 
+## Compilador portable local
+
+Ejecuta `Compilar.cmd` desde una copia del repositorio para preparar Go y MinGit sin instalación y compilar una rama, etiqueta o PR (por ejemplo `pr/10`). No consume minutos de GitHub Actions. Consulta [la guía del compilador](builder/README.md).
+
 ## Compilación desde el código fuente
 
 Requisitos de desarrollo: Go 1.23.2 o compatible y acceso a las dependencias de Excelize 2.9.1.
