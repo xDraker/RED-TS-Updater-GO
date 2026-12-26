@@ -9,9 +9,9 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
 function Resolve-Package([string]$event, [string]$type, [string]$ref) {
-  $label = 'v2.4.0-preview'
-  $appVersion = 'v2.4.0 Preview'
-  $windowsVersion = '2.4.0.0'
+  $label = 'v2.5.0-dev'
+  $appVersion = 'v2.5.0 Dev'
+  $windowsVersion = '2.5.0.0'
   $commit = git rev-parse HEAD
   if ($LASTEXITCODE -ne 0) { throw 'No se pudo identificar el commit' }
   if ($type -eq 'tag' -and $event -eq 'push') {
@@ -76,8 +76,8 @@ if ($SelfTest) {
     Assert-Rejected 'v65536.0.0' 'fuera del rango'
     $pr = Resolve-Package 'pull_request' 'branch' 'merge'
     $manual = Resolve-Package 'workflow_dispatch' 'tag' 'v3.14.159'
-    if ($pr.app_version -ne 'v2.4.0 Preview' -or $manual.app_version -ne $pr.app_version) {
-      throw 'Un PR o ejecución manual no usa el identificador de preview'
+    if ($pr.app_version -ne 'v2.5.0 Dev' -or $manual.app_version -ne $pr.app_version) {
+      throw 'Un PR o ejecución manual no usa el identificador de desarrollo'
     }
     Invoke-GitFixture @('checkout', '-q', '-b', 'off-main')
     Invoke-GitFixture @('commit', '-q', '--allow-empty', '-m', 'fixture fuera de main')
