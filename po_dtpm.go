@@ -154,9 +154,10 @@ func processPOInput(input poInput,reference,dest,dir string,output int,overwrite
 	var all,embedded,parameters []Departure;var meta AnnexMeta
 	metas:=map[string]AnnexMeta{};seen:=map[string]bool{}
 	budget:=poMaxBytes
+	matched:=map[string]bool{}
 	e:=poWalk(archive,"",dir,0,&budget,func(entry *zip.File,name string)error{
 		u,a:=poUnit(name),poAnnex(name)
-		if len(selection)>0 && (a==4||a==8) && !selection[0][name]{return nil}
+		if len(selection)>0 && (a==4||a==8) {if !selection[0][name]{return nil};matched[name]=true}
 		if filter4 && u!="" && poExpected(u)!=4{return nil}
 		if filter4 && a==8{return nil}
 		if u!=""{seen[u]=true}
@@ -177,6 +178,7 @@ func processPOInput(input poInput,reference,dest,dir string,output int,overwrite
 	},input.observeDeclaredUnit(seen));if e!=nil{return e}
 	present:=map[string]bool{}
 	for u:=range metas{present[u]=true}
+	if len(selection)>0 {for name,wanted:=range selection[0]{if wanted&&!matched[name]{return fmt.Errorf("anexo seleccionado ausente: %s",name)}}}
 	if len(selection)==0 {if e:=checkPOCoverage(input.expected,seen,present,poExpected,func(u string)bool{return !filter4||poExpected(u)==4});e!=nil{return e}} else {log("Selección parcial explícita; no se certifica cobertura del PO completo.")}
 	if len(all)==0{return fmt.Errorf("PO Consolidado sin anexos compatibles")}
 	if len(selection)==0 && len(input.expected)>0{log("Cobertura de anexos de salidas verificada contra la nómina esperada.")}
