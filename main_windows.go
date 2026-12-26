@@ -386,7 +386,7 @@ func processAuto8Selected(source,reference,dest string,output int,overwrite bool
  })
  if e==nil{e=appendLocal8(z,source,dir,log)}
  ce:=z.Close();fe:=f.Close();if e!=nil{return e};if ce!=nil{return ce};if fe!=nil{return fe}
- if chosen==nil{for _,u:=range []string{"2","3","4","5"}{if !found[u]{return fmt.Errorf("Falta Anexo 8 de U%s en PO vigente",u)}}}
+ if chosen!=nil{if len(found)!=len(chosen){return fmt.Errorf("faltan anexos seleccionados en el ZIP temporal")}};if chosen==nil{for _,u:=range []string{"2","3","4","5"}{if !found[u]{return fmt.Errorf("Falta Anexo 8 de U%s en PO vigente",u)}}}
  return processDepartureOutputWithInputs(selected,dest,false,output,overwrite,log,[]string{source},reference,archive)
 }
 
