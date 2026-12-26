@@ -139,12 +139,18 @@ try {
     Start-Process explorer.exe -ArgumentList ('"' + $dest + '"')
    } finally { Pop-Location }
   } finally {
-   # Git for Windows may prompt when antivirus or Explorer holds a directory.
-   $env:GIT_ASK_YESNO = 'false'
+   # Remove only the unique worktree created by this invocation.
+   # Avoid Git for Windows interactive directory deletion retries.
    try {
-    & $git -c core.askPass=false worktree remove --force $work
-    if ($LASTEXITCODE -ne 0) {
-     Write-Warning "No se pudo limpiar el worktree temporal: $work. Los resultados ya generados se conservan."
+    for ($attempt = 0; $attempt -lt 5 -and (Test-Path -LiteralPath $work); $attempt++) {
+     try { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction Stop }
+     catch { Start-Sleep -Milliseconds 750 }
+    }
+    if (Test-Path -LiteralPath $work) {
+     Write-Warning "Limpieza temporal pendiente: $work"
+    } else {
+     & $git worktree prune --expire now
+     if ($LASTEXITCODE -ne 0) { Write-Warning 'No se pudo limpiar el registro de worktrees' }
     }
    } catch {
     Write-Warning "Limpieza temporal pendiente: $work"
