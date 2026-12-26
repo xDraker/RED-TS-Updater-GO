@@ -1,5 +1,10 @@
 # Historial de cambios
 
+## 2.5.0 — pendiente de publicación
+
+- Selector múltiple de anexos DTPM en Anexo 8 y Anexo 4 → 8, con inventario del ZIP temporal y reutilización de la descarga.
+- Preparación de versión estable mediante etiqueta v2.5.0 tras validación; compilaciones de CI identificadas como Dev.
+
 ## 2.4.0 Preview — 2026-12-08
 
 Versión de desarrollo; no validada para producción.
