@@ -53,11 +53,62 @@ type poQueryResult struct { dir, archive string; choices []poChoice; err error }
 func selectorActive()bool{return mode==1&&auto8||mode==2&&strings.TrimSpace(text(fields[0]))==""}
 func closePOList(){poListOpen=false;user.NewProc("ShowWindow").Call(poAllButton,0);user.NewProc("ShowWindow").Call(poList,0);user.NewProc("ShowWindow").Call(logBox,5)}
 func resetPOSelector(){closePOList();poChoices=nil;send.Call(poList,0x184,0,0);set(poSelectButton,"Consultar anexos DTPM...")}
-func refreshPOSelector(){show:=uintptr(0);if selectorActive(){show=5}else{closePOList()};user.NewProc("ShowWindow").Call(poSelectButton,show);user.NewProc("ShowWindow").Call(poRefreshButton,show)}
+func refreshPOSelector(){show:=uintptr(0);if selectorActive()||mode==1{show=5}else{closePOList()};user.NewProc("ShowWindow").Call(poSelectButton,show);user.NewProc("ShowWindow").Call(poRefreshButton,show)}
 func populatePOSelector(){resetPOSelector();for _,c:=range cachedChoices{if eligiblePOChoice(c,mode,include8){poChoices=append(poChoices,c);send.Call(poList,0x180,0,ptr(fmt.Sprintf("U%s | Anexo %d | %s",c.Unit,c.Annex,c.Name)))}};for i,c:=range poChoices{if poSelections[mode]==nil||poSelections[mode][c.Name]{send.Call(poList,0x185,1,uintptr(i))}};updatePOCount()}
 func updatePOCount(){set(poSelectButton,fmt.Sprintf("Seleccionar anexos DTPM (%d/%d)",len(selectedPOChoices()),len(poChoices)))}
 func rememberPOSelection(){if len(poChoices)>0{poSelections[mode]=selectedPOChoices()}}
 var cachedChoices []poChoice
+var pickerWindow uintptr
+var pickerChecks []uintptr
+var pickerProc = syscall.NewCallback(pickerWnd)
+func pickerWnd(h,m,w,l uintptr)uintptr{
+ switch m{
+ case 0x111:
+  switch int(w&0xffff){
+  case 1:
+   count:=0
+   for _,v:=range pickerChecks{a,_,_:=send.Call(v,0xF0,0,0);if a==1{count++}}
+   if count==0{message.Call(h,ptr("Seleccione al menos un anexo."),ptr("DTPM"),0x30);return 0}
+   for i,v:=range pickerChecks{a,_,_:=send.Call(v,0xF0,0,0);send.Call(poList,0x185,a,uintptr(i))}
+   rememberPOSelection();updatePOCount();user.NewProc("DestroyWindow").Call(h);return 0
+  case 2: user.NewProc("DestroyWindow").Call(h);return 0
+  case 3,4:
+   state:=uintptr(0);if w&0xffff==3{state=1};for _,v:=range pickerChecks{send.Call(v,0xF1,state,0)};return 0
+  }
+ case 0x10: user.NewProc("DestroyWindow").Call(h);return 0
+ case 2: pickerWindow=0;pickerChecks=nil;enable.Call(window,1);user.NewProc("SetForegroundWindow").Call(window);return 0
+ }
+ v,_,_:=user.NewProc("DefWindowProcW").Call(h,m,w,l);return v
+}
+func showPOPicker(){
+ if pickerWindow!=0{return}
+ if len(poChoices)==0{msg("No se encontraron anexos DTPM compatibles.",0x30);return}
+ inst,_,_:=kernel.NewProc("GetModuleHandleW").Call(0)
+ cursor,_,_:=user.NewProc("LoadCursorW").Call(0,32512)
+ cls:=ptr("REDTSPickerV1")
+ c:=wc{Proc:pickerProc,Instance:inst,Cursor:cursor,Background:6,Class:cls}
+ user.NewProc("RegisterClassW").Call(uintptr(unsafe.Pointer(&c)))
+ rows:=(len(poChoices)+1)/2
+ height:=155+rows*32
+ pickerWindow,_,_=create.Call(0,cls,ptr("Seleccionar anexos DTPM"),0x00C80000,140,140,680,uintptr(height),window,0,inst,0)
+ if pickerWindow==0{msg("No se pudo abrir el selector DTPM.",0x30);return}
+ add:=func(class,label string,style uintptr,x,y,w,h,id int)uintptr{
+  v,_,_:=create.Call(0,ptr(class),ptr(label),style|0x50000000,uintptr(x),uintptr(y),uintptr(w),uintptr(h),pickerWindow,uintptr(id),inst,0)
+  font,_,_:=syscall.NewLazyDLL("gdi32.dll").NewProc("GetStockObject").Call(17);send.Call(v,0x30,font,1);return v
+ }
+ add("STATIC","Marque las unidades y anexos que desea procesar.",0,18,12,630,24,0)
+ add("BUTTON","Seleccionar todos",0x10000,18,42,180,26,3)
+ add("BUTTON","Desmarcar todos",0x10000,210,42,180,26,4)
+ selected:=selectedPOChoices()
+ pickerChecks=nil
+ for i,c:=range poChoices{
+  v:=add("BUTTON",fmt.Sprintf("U%s - Anexo %d",c.Unit,c.Annex),0x10003,18+(i%2)*320,76+(i/2)*32,300,28,100+i)
+  if selected[c.Name]{send.Call(v,0xF1,1,0)};pickerChecks=append(pickerChecks,v)
+ }
+ add("BUTTON","Aceptar",0x10001,350,80+rows*32,140,28,1)
+ add("BUTTON","Cancelar",0x10000,500,80+rows*32,140,28,2)
+ enable.Call(window,0);user.NewProc("ShowWindow").Call(pickerWindow,5)
+}
 func selectedPOChoices()map[string]bool{m:=map[string]bool{};for i,c:=range poChoices{v,_,_:=send.Call(poList,0x187,uintptr(i),0);if v==1{m[c.Name]=true}};return m}
 func selectorBusy(on bool){busy=on;v:=uintptr(1);stop:=uintptr(0);if on{v=0;stop=1};for _,h:=range []uintptr{poSelectButton,poRefreshButton,poAllButton,poList,auto8Check,include8Check,zipButton,poRosterEdit}{enable.Call(h,v)};for _,group:=range [][]uintptr{buttons[:],tabs[:],fields[:],outputButtons[:],poChecks[:]}{for _,h:=range group{enable.Call(h,v)}};enable.Call(stopButton,stop)}
 func wantsZip()bool{return zipEnabled&&(mode==3||mode!=0&&outputMode!=0)}
@@ -190,13 +241,14 @@ func wnd(h, m, w, l uintptr) uintptr {
 		}
 		if id==312&&w>>16==1{rememberPOSelection();updatePOCount();return 0}
  if id==313&&poListOpen{v:=uintptr(1);if len(selectedPOChoices())==len(poChoices){v=0};send.Call(poList,0x185,v,^uintptr(0));rememberPOSelection();updatePOCount();return 0}
- if id==310&&selectorActive(){
- if poCacheArchive!=""{if len(poChoices)==0{populatePOSelector()};if poListOpen{closePOList()}else{poListOpen=true;user.NewProc("ShowWindow").Call(logBox,0);user.NewProc("ShowWindow").Call(poList,5);user.NewProc("ShowWindow").Call(poAllButton,5)};return 0}
+ if id==310&&(selectorActive()||mode==1){
+ if mode==1&&!auto8{auto8=true;updateOutput();if poCacheArchive!=""{populatePOSelector()}}
+ if poCacheArchive!=""{if len(poChoices)==0{populatePOSelector()};showPOPicker();return 0}
  stopRequested.Store(false);selectorBusy(true);appendLog("DTPM publica un ZIP consolidado; se descargará temporalmente para listar anexos.")
  go func(){dir,e:=os.MkdirTemp("","redts-select-*");var archive string;var choices []poChoice;logger:=func(s string){logs<-s;post.Call(h,0x8001,0,0)};if e==nil{archive,e=poDownload("",dir,logger)};if e==nil{choices,e=listPOChoices(archive,dir)};poQueryResults<-poQueryResult{dir,archive,choices,e};post.Call(h,0x8003,0,0)}();return 0}
- if id==311&&selectorActive(){resetPOSelector();if poCacheDir!=""{os.RemoveAll(poCacheDir)};poCacheDir="";poCacheArchive="";cachedChoices=nil;poSelections=[4]map[string]bool{};return 0}
+ if id==311&&(selectorActive()||mode==1){resetPOSelector();if poCacheDir!=""{os.RemoveAll(poCacheDir)};poCacheDir="";poCacheArchive="";cachedChoices=nil;poSelections=[4]map[string]bool{};return 0}
  if id==308&&mode==2{rememberPOSelection();include8=!include8;poSelections[mode]=nil;updateOutput();if poCacheArchive!=""{populatePOSelector()};return 0}
- if id==307&&mode==1{rememberPOSelection();auto8=!auto8;updateOutput();if auto8&&poCacheArchive!=""{populatePOSelector()};return 0}
+ if id==307&&mode==1{rememberPOSelection();auto8=!auto8;updateOutput();if auto8&&poCacheArchive!=""{populatePOSelector()};if !auto8{resetPOSelector()};return 0}
  if id==305||id==306{poProducts[id-305]=!poProducts[id-305];updateOutput();return 0}
  if id==304{zipEnabled=!zipEnabled;updateOutput();return 0}
  if id>=301&&id<=303&&mode!=0{outputMode=id-301;updateOutput();return 0}
@@ -262,7 +314,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 		}
 	case 0x8003:
- r:=<-poQueryResults;selectorBusy(false);if r.err!=nil{if r.dir!=""{os.RemoveAll(r.dir)};appendLog("Consulta DTPM: "+r.err.Error());return 0};poCacheDir=r.dir;poCacheArchive=r.archive;cachedChoices=r.choices;populatePOSelector();poListOpen=true;user.NewProc("ShowWindow").Call(logBox,0);user.NewProc("ShowWindow").Call(poList,5);user.NewProc("ShowWindow").Call(poAllButton,5);return 0
+ r:=<-poQueryResults;selectorBusy(false);if r.err!=nil{if r.dir!=""{os.RemoveAll(r.dir)};appendLog("Consulta DTPM: "+r.err.Error());return 0};poCacheDir=r.dir;poCacheArchive=r.archive;cachedChoices=r.choices;populatePOSelector();showPOPicker();return 0
  case 0x8002:
 		result := <-results
         s:=result.message
