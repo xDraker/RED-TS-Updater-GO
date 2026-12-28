@@ -27,11 +27,10 @@ function Resolve-Package([string]$event, [string]$type, [string]$ref) {
     git merge-base --is-ancestor HEAD refs/remotes/origin/main
     if ($LASTEXITCODE -ne 0) { throw 'La etiqueta debe apuntar a un commit de main' }
   }
-  $artifact = "RED-TS-Updater-GO-${label}-win-x64"
   @{
-    artifact = $artifact
-    executable = "RED-TS-Updater-$label.exe"
-    package = "$artifact.zip"
+    artifact = 'RED-TS-Updater'
+    executable = 'RED-TS-Updater.exe'
+    package = 'RED-TS-Updater.zip'
     app_version = $appVersion
     windows_version = $windowsVersion
     commit = $commit
@@ -41,6 +40,12 @@ function Resolve-Package([string]$event, [string]$type, [string]$ref) {
 function Invoke-GitFixture([string[]]$gitArgs) {
   git @gitArgs
   if ($LASTEXITCODE -ne 0) { throw "Error preparando repositorio de prueba: git $gitArgs" }
+}
+
+function Assert-FixedNames($package) {
+  if ($package.artifact -cne 'RED-TS-Updater' -or
+      $package.executable -cne 'RED-TS-Updater.exe' -or
+      $package.package -cne 'RED-TS-Updater.zip') { throw 'Los nombres de distribución deben ser fijos' }
 }
 
 function Assert-Rejected([string]$ref, [string]$message) {
@@ -66,9 +71,8 @@ if ($SelfTest) {
     Invoke-GitFixture @('tag', '-a', 'v3.14.159', '-m', 'annotated fixture')
     Invoke-GitFixture @('checkout', '-q', '--detach', 'v3.14.159')
     $stable = Resolve-Package 'push' 'tag' 'v3.14.159'
+    Assert-FixedNames $stable
     if ($stable.app_version -cne 'v3.14.159' -or $stable.windows_version -ne '3.14.159.0' -or
-        $stable.executable -ne 'RED-TS-Updater-v3.14.159.exe' -or
-        $stable.package -ne 'RED-TS-Updater-GO-v3.14.159-win-x64.zip' -or
         $stable.commit -ne (git rev-parse 'v3.14.159^{commit}')) { throw 'Metadatos incorrectos para etiqueta anotada' }
     foreach ($invalid in @('v3.14.159-preview', 'v03.14.159', 'V3.14.159', 'v3.14', 'v3.14.159+metadata')) {
       Assert-Rejected $invalid 'Etiqueta de versión inválida'
@@ -76,14 +80,18 @@ if ($SelfTest) {
     Assert-Rejected 'v65536.0.0' 'fuera del rango'
     $pr = Resolve-Package 'pull_request' 'branch' 'merge'
     $manual = Resolve-Package 'workflow_dispatch' 'tag' 'v3.14.159'
-    if ($pr.app_version -ne 'v2.5.0 Dev' -or $manual.app_version -ne $pr.app_version) {
-      throw 'Un PR o ejecución manual no usa el identificador de desarrollo'
+    $main = Resolve-Package 'push' 'branch' 'main'
+    foreach ($candidate in @($pr, $manual, $main)) {
+      Assert-FixedNames $candidate
+      if ($candidate.windows_version -ne '2.5.0.0' -or $candidate.app_version -ne 'v2.5.0 Dev') {
+        throw 'Metadatos incorrectos para compilación de desarrollo'
+      }
     }
     Invoke-GitFixture @('checkout', '-q', '-b', 'off-main')
     Invoke-GitFixture @('commit', '-q', '--allow-empty', '-m', 'fixture fuera de main')
     Invoke-GitFixture @('tag', 'v4.0.0')
     Assert-Rejected 'v4.0.0' 'commit de main'
-    Write-Host 'Política comprobada: etiqueta anotada, etiquetas inválidas, rango, PR/manual y etiqueta fuera de main.'
+    Write-Host 'Política comprobada: nombres fijos y versiones internas (estable, PR, main y manual), etiquetas inválidas, rango y etiqueta fuera de main.'
   } finally {
     Pop-Location
     Remove-Item -LiteralPath $fixture -Recurse -Force

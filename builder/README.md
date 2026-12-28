@@ -6,7 +6,7 @@ Introduce main, una rama, una etiqueta vX.Y.Z o pr/10 para probar el PR 10. Solo
 
 Desde PowerShell: ` .\builder\Compilar.ps1 -Ref pr/10 ` (sin espacios interiores). Opcional: -Offline reutiliza herramientas, referencias y dependencias ya almacenadas; puede fallar si falta alguna. -SkipSmoke omite las pruebas de interfaz, no las unitarias.
 
-MinGit oficial se descarga con digest SHA-256 de GitHub y Go con SHA-256 de go.dev. MinGit se conserva una vez instalado; Go se selecciona segun go.mod. Los resultados locales llevan sufijo local y commit, no son releases oficiales. Se generan EXE, ZIP, SHA256 y registro. No se modifica main ni se publica nada. Las carpetas tools, cache, source, work, dist y logs son locales y se excluyen de Git.
+MinGit oficial se descarga con digest SHA-256 de GitHub y Go con SHA-256 de go.dev. MinGit se conserva una vez instalado; Go se selecciona segun go.mod. Los archivos se llaman `RED-TS-Updater.exe` y `RED-TS-Updater.zip`. La versión se muestra dentro de la aplicación como Local; la carpeta de resultados conserva el commit y la fecha para no sobrescribir compilaciones anteriores. Se generan también los comprobantes SHA-256 y el registro. No son releases oficiales. No se modifica main ni se publica nada. Las carpetas tools, cache, source, work, dist y logs son locales y se excluyen de Git.
 
 La compilacion incluye icono, recursos de version, pruebas unitarias y pruebas de interfaz existentes. No sustituye la validacion funcional manual ni la CI de publicacion. El ejecutable no esta firmado.
 

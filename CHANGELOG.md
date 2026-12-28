@@ -1,9 +1,14 @@
 # Historial de cambios
 
-## 2.5.0 — pendiente de publicación
+## Sin publicar
+
+- EXE y ZIP de distribución con nombres fijos; versión conservada dentro de la aplicación y en la etiqueta.
+- Descarga directa del EXE, junto con el ZIP y sus comprobantes SHA-256.
+
+## 2.5.0 — 2026-12-27
 
 - Selector múltiple de anexos DTPM en Anexo 8 y Anexo 4 → 8, con inventario del ZIP temporal y reutilización de la descarga.
-- Preparación de versión estable mediante etiqueta v2.5.0 tras validación; compilaciones de CI identificadas como Dev.
+- Versión estable publicada mediante etiqueta v2.5.0 tras validación; compilaciones de CI identificadas como Dev.
 
 ## 2.4.0 Preview — 2026-12-08
 

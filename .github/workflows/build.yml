@@ -148,6 +148,7 @@ jobs:
           set -euo pipefail
           cd dist
           sha256sum -c "$ZIP_NAME.sha256"
+          sha256sum -c SHA256SUMS.txt
           unzip -t "$ZIP_NAME"
           dir="$(mktemp -d)"
           trap 'rm -rf "$dir"' EXIT
@@ -179,6 +180,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           EXPECTED_COMMIT: ${{ needs.build.outputs.commit }}
           ZIP_NAME: ${{ needs.build.outputs.package }}
+          EXE_NAME: ${{ needs.build.outputs.executable }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
@@ -186,6 +188,7 @@ jobs:
           test "$real_commit" = "$EXPECTED_COMMIT"
           cd dist
           sha256sum -c "$ZIP_NAME.sha256"
-          gh release create "$TAG" "$ZIP_NAME" "$ZIP_NAME.sha256" \
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$TAG" "$EXE_NAME" "$ZIP_NAME" "$ZIP_NAME.sha256" SHA256SUMS.txt \
             --verify-tag --generate-notes --title "RED-TS Updater GO $TAG" \
-            --notes "ZIP portátil para Windows x64. Incluye sumas SHA-256 para comprobar su integridad. El ejecutable no tiene firma Authenticode."
+            --notes "EXE y ZIP portátiles para Windows x64 con nombres fijos. El ZIP incluye los avisos de licencia y las sumas SHA-256; el EXE también puede descargarse por separado. El ejecutable no tiene firma Authenticode."

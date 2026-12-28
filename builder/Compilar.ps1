@@ -140,7 +140,7 @@ try {
     $title = "v$app Local"
     Run $go @('install','github.com/tc-hib/go-winres@v0.3.3')
     Run (Join-Path $env:GOBIN 'go-winres.exe') @('simply','--icon','assets/app.ico','--product-name','RED-TS Updater GO','--file-description','Actualizador de horarios e itinerarios RED-TS','--file-version',"$app.0",'--product-version',"$app.0")
-    $exeName = "RED-TS-Updater-$label.exe"
+    $exeName = "RED-TS-Updater.exe"
     Run $go @('build','-trimpath','-ldflags',"-H=windowsgui -X 'main.appVersion=$title'",'-o',$exeName,'.')
     $info = (Get-Item $exeName).VersionInfo
     if ($info.FileVersion -ne "$app.0" -or $info.ProductVersion -ne "$app.0") { throw 'Metadatos de version incorrectos' }
@@ -151,7 +151,7 @@ try {
     }
     $hash = (Get-FileHash $exeName -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $exeName" | Set-Content SHA256SUMS.txt -Encoding ascii
-    $package = "RED-TS-Updater-GO-$label-win-x64.zip"
+    $package = "RED-TS-Updater.zip"
     Compress-Archive -LiteralPath @($exeName,'SHA256SUMS.txt','LICENSE','AI-ASSISTANCE.md','assets/ai-label_banner-assisted-by-ai_es.svg') -DestinationPath $package
     $hash = (Get-FileHash $package -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $package" | Set-Content "$package.sha256" -Encoding ascii
