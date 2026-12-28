@@ -18,9 +18,9 @@ Reimplementada en Go con interfaz gráfica nativa Win32 y Excelize, con el objet
 
 [**Descargar una versión publicada**](https://github.com/xDraker/RED-TS-Updater-GO/releases) · [**Descargar compilaciones de desarrollo desde GitHub Actions**](https://github.com/xDraker/RED-TS-Updater-GO/actions)
 
-En la sección **Artifacts**, descarga `RED-TS-Updater-GO-v2.5.0-dev-win-x64`, descomprime el ZIP y ejecuta `RED-TS-Updater-v2.5.0-dev.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
+En la sección **Artifacts**, descarga `RED-TS-Updater`, descomprime el artefacto y ejecuta `RED-TS-Updater.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
 
-Para una versión publicada, descarga `RED-TS-Updater-GO-vX.Y.Z-win-x64.zip` y su comprobante `.zip.sha256`. El ZIP incluye el EXE portátil, su `SHA256SUMS.txt` y los avisos de licencia. El EXE no tiene firma Authenticode.
+Las nuevas publicaciones ofrecen `RED-TS-Updater.exe` y `RED-TS-Updater.zip` con nombres fijos para reemplazar fácilmente la copia anterior. Comprueba su integridad con `SHA256SUMS.txt` (EXE) y `RED-TS-Updater.zip.sha256` (ZIP). El ZIP contiene el ejecutable y los avisos de licencia. La versión sigue identificada en la aplicación y en la etiqueta de GitHub. El EXE no tiene firma Authenticode. Las publicaciones anteriores, incluida v2.5.0, pueden conservar nombres versionados.
 
 ## Módulos disponibles (v2.5.0)
 
@@ -76,7 +76,7 @@ En Anexo 8 y Anexo 4 → 8 se puede seleccionar un Excel o ZIP de referencia con
 
 ## Uso
 
-1. Ejecutar `RED-TS-Updater-v2.5.0-dev.exe`.
+1. Ejecutar `RED-TS-Updater.exe`.
 2. Seleccionar el Excel base vigente (.xlsx).
 3. Seleccionar el ZIP con los Anexos N.º 1.
 4. Indicar el archivo Excel de salida.
@@ -124,8 +124,8 @@ go test ./...
 $env:CGO_ENABLED = "0"
 $env:GOOS = "windows"
 $env:GOARCH = "amd64"
-go build -trimpath -ldflags "-s -w -H=windowsgui" -o RED-TS-Updater-v2.5.0-dev.exe .
-Get-FileHash RED-TS-Updater-v2.5.0-dev.exe -Algorithm SHA256
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o RED-TS-Updater.exe .
+Get-FileHash RED-TS-Updater.exe -Algorithm SHA256
 ```
 
 ## Estructura del proyecto
