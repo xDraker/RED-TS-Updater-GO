@@ -105,6 +105,9 @@ func stageExport(path string, write func(string) error) (string, error) {
 	return stage, nil
 }
 
+// Set once by the desktop entry point. Library and test callers default to refusal.
+var confirmReplacement func(string) bool
+
 func prepareExport(path string, overwrite bool, inputs ...string) (stagedExport, error) {
 	j := stagedExport{path: path}
 	if err := protectExportInputs(path, inputs...); err != nil {
@@ -112,7 +115,9 @@ func prepareExport(path string, overwrite bool, inputs ...string) (stagedExport,
 	}
 	info, err := exportIdentity(path)
 	if err == nil && info != nil && !overwrite {
-		err = fmt.Errorf("destino existente: %s", path)
+		if confirmReplacement == nil || !confirmReplacement(path) {
+			err = fmt.Errorf("destino existente, no se reemplazó: %s", path)
+		}
 	}
 	j.before = info
 	return j, err
@@ -208,6 +213,16 @@ func publishExports(jobs []stagedExport) error {
 			}
 		}
 	}
+	journal, e := beginRecovery(jobs)
+	if e != nil {
+		return fmt.Errorf("registro de recuperación: %w", e)
+	}
+	keepJournal := false
+	defer func() {
+		if journal != "" && !keepJournal {
+			os.Remove(journal)
+		}
+	}()
 	for i, j := range jobs {
 		err := checkStop()
 		if err == nil {
@@ -241,7 +256,8 @@ func publishExports(jobs []stagedExport) error {
 				}
 			}
 			if len(rollback) > 0 {
-				return fmt.Errorf("no se pudo publicar %s: %v. Restauración incompleta: %w", j.path, err, errors.Join(rollback...))
+				keepJournal = true
+				return fmt.Errorf("no se pudo publicar %s: %v. Restauración incompleta. Revise %s: %w", j.path, err, journal, errors.Join(rollback...))
 			}
 			return fmt.Errorf("no se pudo publicar %s: %w", j.path, err)
 		}

@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2022
     outputs:
       artifact: ${{ steps.version.outputs.artifact }}
       executable: ${{ steps.version.outputs.executable }}
@@ -21,7 +21,7 @@ jobs:
       commit: ${{ steps.version.outputs.commit }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
           fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
@@ -36,19 +36,26 @@ jobs:
         run: ./.github/scripts/release-version.ps1
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
           cache: false
 
       - name: Download dependencies
-        run: go mod tidy
+        run: go mod download
 
       - name: Verify module metadata
         run: go mod verify
 
       - name: Test core on Windows
-        run: go test ./...
+        run: |
+          git diff --exit-code -- go.mod go.sum
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go mod tidy -diff
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet -mod=readonly ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -mod=readonly ./...
 
       - name: Generate Windows version resources
         shell: pwsh
@@ -111,13 +118,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $exeHash = (Get-FileHash -LiteralPath $env:EXE_NAME -Algorithm SHA256).Hash.ToLowerInvariant()
           "$exeHash  $env:EXE_NAME`n" | Set-Content SHA256SUMS.txt -Encoding ascii -NoNewline
-          $files = @($env:EXE_NAME, 'SHA256SUMS.txt', 'LICENSE', 'AI-ASSISTANCE.md', 'assets/ai-label_banner-assisted-by-ai_es.svg')
-          Compress-Archive -LiteralPath $files -DestinationPath $env:ZIP_NAME
+          go run ./internal/portable $env:EXE_NAME $env:ZIP_NAME
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $zipHash = (Get-FileHash -LiteralPath $env:ZIP_NAME -Algorithm SHA256).Hash.ToLowerInvariant()
           "$zipHash  $env:ZIP_NAME`n" | Set-Content "$env:ZIP_NAME.sha256" -Encoding ascii -NoNewline
 
       - name: Upload Windows EXE and ZIP
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.version.outputs.artifact }}
           path: |
@@ -132,11 +139,11 @@ jobs:
           retention-days: 30
 
   verify-package:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: build
     steps:
       - name: Retrieve exact Windows artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.build.outputs.artifact }}
           path: dist
@@ -159,7 +166,7 @@ jobs:
           cmp "$EXE_NAME" "$dir/contents/$EXE_NAME"
 
   publish-release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [build, verify-package]
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.forced
     permissions:
@@ -169,7 +176,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Retrieve the verified release artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.build.outputs.artifact }}
           path: dist

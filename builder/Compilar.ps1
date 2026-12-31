@@ -127,10 +127,11 @@ try {
     $env:GOARCH = 'amd64'
     if ($Offline) { $env:GOPROXY = 'off'; $env:GOSUMDB = 'off' }
     $env:GOFLAGS = ''
-    Run $go @('mod','tidy')
+    if (Test-Path 'go.sum') { Run $go @('mod','tidy','-diff') } else { Run $go @('mod','tidy') }
     Run $go @('mod','download')
     Run $go @('mod','verify')
     $env:GOFLAGS = '-mod=readonly'
+    Run $go @('vet','./...')
     Run $go @('test','./...')
     $line = Get-Content main_windows.go | Where-Object { $_ -match 'var appVersion = "v(\d+\.\d+\.\d+)' } | Select-Object -First 1
     if (!$line -or $line -notmatch 'var appVersion = "v(\d+\.\d+\.\d+)') { throw 'Version de aplicacion no identificada' }
@@ -152,7 +153,12 @@ try {
     $hash = (Get-FileHash $exeName -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $exeName" | Set-Content SHA256SUMS.txt -Encoding ascii
     $package = "RED-TS-Updater.zip"
-    Compress-Archive -LiteralPath @($exeName,'SHA256SUMS.txt','LICENSE','AI-ASSISTANCE.md','assets/ai-label_banner-assisted-by-ai_es.svg') -DestinationPath $package
+    if (Test-Path 'internal/portable/main.go') {
+     Run $go @('run','./internal/portable',$exeName,$package)
+    } else {
+     # Los tags históricos no incluyen el empaquetador.
+     Compress-Archive -LiteralPath @($exeName,'SHA256SUMS.txt','LICENSE','AI-ASSISTANCE.md','assets/ai-label_banner-assisted-by-ai_es.svg') -DestinationPath $package
+    }
     $hash = (Get-FileHash $package -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $package" | Set-Content "$package.sha256" -Encoding ascii
     $dest = Join-Path $root ("dist\" + $label + "-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))

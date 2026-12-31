@@ -1,17 +1,15 @@
 name: Publish v2.1.2 preview
 on:
-  push:
-    branches: [feature/anexos-v2.1]
-    paths: ['.github/workflows/publish-preview.yml']
+  workflow_dispatch:
 permissions:
   contents: write
   actions: read
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Retrieve original build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           github-token: ${{ github.token }}
           run-id: 47642724453

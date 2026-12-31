@@ -91,13 +91,16 @@ func TestPortableC01(t *testing.T) {
 			smokeSet(t, edits[0], src)
 			smokeSet(t, edits[2], dst)
 			smokeClick(t, root, 104)
-			prompt := smokeWait(t, ctx, "confirmación de reemplazo", func() uintptr {
-				return smokeFindWindow(pid, "#32770", root)
-			})
-			if got := smokeDialogText(prompt); !strings.Contains(got, "reemplazar archivos de salida") {
-				t.Fatalf("confirmación inesperada: %q", got)
-			}
-			smokeClick(t, prompt, 6) // Yes: check the old ZIP is preserved even if overwrite was allowed.
+			var prompt uintptr
+			if tc.state != "" {
+				prompt = smokeWait(t, ctx, "confirmación de reemplazo", func() uintptr {
+					return smokeFindWindow(pid, "#32770", root)
+				})
+				if got := smokeDialogText(prompt); !strings.Contains(got, "reemplazar archivos de salida") {
+					t.Fatalf("confirmación inesperada: %q", got)
+				}
+				smokeClick(t, prompt, 6)
+			} // Yes: check the old ZIP is preserved even if overwrite was allowed.
 			result := smokeWait(t, ctx, "resultado del proceso", func() uintptr {
 				h := smokeFindWindow(pid, "#32770", root)
 				if h != prompt {
@@ -372,20 +375,7 @@ func TestPortableC03(t *testing.T) {
 	smokeSet(t, edits[1], src)
 	smokeSet(t, edits[2], dst)
 	smokeClick(t, root, 104)
-	prompt := smokeWait(t, ctx, "confirmación de reemplazo", func() uintptr {
-		return smokeFindWindow(pid, "#32770", root)
-	})
-	if got := smokeDialogText(prompt); !strings.Contains(got, "¿Reemplazar el archivo de salida?") {
-		t.Fatalf("confirmación inesperada: %q", got)
-	}
-	smokeClick(t, prompt, 6)
-	result := smokeWait(t, ctx, "resultado del proceso", func() uintptr {
-		h := smokeFindWindow(pid, "#32770", root)
-		if h != prompt {
-			return h
-		}
-		return 0
-	})
+	result := smokeWait(t, ctx, "error antes de intentar reemplazar", func() uintptr { return smokeFindWindow(pid, "#32770", root) })
 	summary := smokeDialogText(result)
 	t.Logf("EXE: %s", summary)
 	for _, want := range []string{"ERROR:", "Anexo 1.xlsx", "Horarios", "fila 8", "A8", "NO_ES_HORA"} {

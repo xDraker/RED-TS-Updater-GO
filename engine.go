@@ -6,7 +6,7 @@ import (
 	"github.com/xuri/excelize/v2"
 	"math"
 	"path/filepath"
-	"regexp"
+
 	"sort"
 	"strconv"
 	"strings"
@@ -80,19 +80,7 @@ func readTime(f *excelize.File, s string, c, r int) (string, error) {
 	if e != nil {
 		return "", sourceCellError(s, c, r, e)
 	}
-	id, e := f.GetCellStyle(s, a)
-	if e != nil {
-		return "", sourceCellError(s, c, r, e)
-	}
-	st, e := f.GetStyle(id)
-	if e != nil {
-		return "", sourceCellError(s, c, r, e)
-	}
-	sec := st.NumFmt == 21 || st.NumFmt == 47 || st.NumFmt == 46 || st.NumFmt == 19
-	if st.CustomNumFmt != nil {
-		sec = sec || strings.Contains(strings.ToLower(*st.CustomNumFmt), "s")
-	}
-	return clock(t, sec || t%60 != 0 || strings.Count(v, ":") == 2), nil
+	return clock(t, true), nil
 }
 
 var annexOneBaseColumns = [7]int{1, 2, 3, 4, 5, 6, 7}
@@ -173,6 +161,11 @@ func readAnnexOneRows(f *excelize.File, s string, rr [][]string, start int, c [7
 		var r Row
 		r[0] = val(rr[i-1], c[0]-1)
 		if r[0] == "" {
+			for _, col := range c[1:] {
+				if val(rr[i-1], col-1) != "" {
+					return nil, sourceCellError(s, c[0], i, fmt.Errorf("unidad vacía en registro con datos"))
+				}
+			}
 			continue
 		}
 		if _, e := strconv.Atoi(r[0]); e != nil {
@@ -221,11 +214,8 @@ func readAnnex(z *zip.File) ([]Row, Source, error) {
 		}
 	}
 	src.Unit, _ = cell(f, info, 4, 2, false)
-	if _, e := strconv.Atoi(src.Unit); e != nil {
-		m := regexp.MustCompile(`(?i)\bU(\d+)\b`).FindStringSubmatch(src.File)
-		if len(m) > 1 {
-			src.Unit = m[1]
-		}
+	if poNumber(src.Unit) == "" {
+		src.Unit = poUnit(src.File)
 	}
 	src.From, _ = cell(f, info, 4, 4, false)
 	src.To, _ = cell(f, info, 4, 5, false)
@@ -352,7 +342,9 @@ func compare(old, new []Row) ([]Change, error) {
 	return out, nil
 }
 func process(base, archive, dest string, log func(string), replace ...bool) error {
-	if e:=protectExportInputs(dest,base,archive);e!=nil{return e}
+	if e := protectExportInputs(dest, base, archive); e != nil {
+		return e
+	}
 	a, _ := filepath.Abs(base)
 	b, _ := filepath.Abs(dest)
 	if strings.EqualFold(a, b) {
@@ -363,41 +355,39 @@ func process(base, archive, dest string, log func(string), replace ...bool) erro
 		return e
 	}
 	defer f.Close()
+	if len(f.GetSheetList()) == 0 {
+		return fmt.Errorf("base sin hojas")
+	}
 	s := f.GetSheetList()[0]
 	old, e := readRows(f, s, 3, false)
 	if e != nil {
 		return e
 	}
-	z, e := zip.OpenReader(archive)
-	if e != nil {
-		return e
-	}
-	defer z.Close()
 	var rows []Row
 	var sources []Source
 	units := map[string]bool{}
-	for _, entry := range z.File {
- if e:=checkStop();e!=nil{return e}
-		ext := strings.ToLower(filepath.Ext(entry.Name))
-		if ext != ".xlsx" && ext != ".xlsm" {
-			continue
-		}
+	e = manualArchive(archive, func(entry *zip.File, name string) error {
 		rr, src, e := readAnnex(entry)
 		if e != nil {
-			return fmt.Errorf("%s: %w", entry.Name, e)
+			return fmt.Errorf("%s: %w", name, e)
 		}
-		for _, r := range rr {
-			units[r[0]] = true
+		if e = validateUnit(name, &src, rr, units); e != nil {
+			return e
 		}
 		rows = append(rows, rr...)
 		sources = append(sources, src)
-		log(fmt.Sprintf("%s: %d registros", src.File, src.Count))
+		log(fmt.Sprintf("%s: %d registros", name, src.Count))
+		return nil
+	})
+	if e != nil {
+		return e
 	}
 	if len(sources) == 0 {
 		return fmt.Errorf("ZIP sin anexos Excel")
 	}
+	logUnits(units, log)
 	for _, r := range old {
-		if !units[r[0]] {
+		if !units[poNumber(r[0])] {
 			rows = append(rows, r)
 		}
 	}
@@ -416,8 +406,10 @@ func process(base, archive, dest string, log func(string), replace ...bool) erro
 	if e = writeOutput(f, s, old, rows, sources, changes); e != nil {
 		return e
 	}
- overwrite:=len(replace)==0||replace[0]
- if e=writeExport(dest,overwrite,func(p string)error{return f.SaveAs(p)},base,archive);e!=nil{return e}
+	overwrite := len(replace) == 0 || replace[0]
+	if e = writeExport(dest, overwrite, func(p string) error { return saveChecked(f, p, s, nil, rows) }, base, archive); e != nil {
+		return e
+	}
 	log(fmt.Sprintf("Registros anteriores: %d | Actualizados: %d | Diferencias: %d", len(old), len(rows), len(changes)))
 	return nil
 }

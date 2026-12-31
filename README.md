@@ -41,13 +41,13 @@ Las nuevas publicaciones ofrecen `RED-TS-Updater.exe` y `RED-TS-Updater.zip` con
 - Detección dinámica de encabezados y unidades de servicio.
 - Uso del Código Usuario Servicio (columna C del anexo).
 - Conservación de unidades ausentes del ZIP y estilos de la fila modelo del Excel base.
-- Normalización de horas a HH:mm o HH:mm:ss y comparación semántica.
+- Normalización de horas a HH:mm:ss y comparación semántica.
 - Detección de claves duplicadas y registros incompletos.
 - Registro de procesamiento y generación de hojas de control y cambios.
 
 ## Descarga automática desde Anexo 4 → 8
 
-En la pestaña **Anexo 4 → 8**, dejar vacío el campo de origen, consultar los anexos DTPM, seleccionar los deseados en la lista múltiple, seleccionar el destino y pulsar **CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)**. El ZIP temporal se reutiliza; Actualizar listado descarta la copia anterior. El programa descargará el ZIP consolidado vigente, pero procesará únicamente los Anexos 4 de las unidades distintas de U2, U3, U4 y U5. El módulo PO DTPM conserva el procesamiento mixto de todas las unidades. Si se selecciona un Excel o ZIP local, se mantiene la conversión manual de Anexo 4.
+En la pestaña **Anexo 4 → 8**, dejar vacío el campo de origen, consultar los anexos DTPM, seleccionar los deseados en la lista múltiple, seleccionar el destino y pulsar **Convertir Anexo 4 a 8**. El ZIP temporal se reutiliza; **Descartar caché** elimina la copia anterior. El programa descargará el ZIP consolidado vigente, pero procesará únicamente los Anexos 4 de las unidades distintas de U2, U3, U4 y U5. El módulo PO DTPM conserva el procesamiento mixto de todas las unidades. Si se selecciona un Excel o ZIP local, se mantiene la conversión manual de Anexo 4.
 
 En Anexo 8, activar la descarga DTPM y consultar el listado antes de consolidar. Se puede combinar con un Excel o ZIP local. El listado se obtiene del ZIP consolidado descargado temporalmente; no se descargan Excel individuales.
 
@@ -55,7 +55,7 @@ En Anexo 8, activar la descarga DTPM y consultar el listado antes de consolidar.
 
 1. Abrir la pestaña **PO DTPM**.
 2. Dejar vacío el origen (o pegar https://www.dtpm.cl/index.php/programa-de-operacion) para buscar el enlace **Consolidado PO vigente**. Como alternativa, pegar una URL HTTPS directa al ZIP oficial del DTPM o seleccionar el ZIP local.
-3. Opcionalmente, seleccionar una referencia adicional de códigos.
+3. Para verificar cobertura, indicar la nómina esperada, por ejemplo U2,U3,U4,U5,U8. Sin nómina reconocida, la aplicación informa cobertura parcial.
 4. Elegir Consolidado, Por unidad o Ambos y seleccionar el destino.
 5. Pulsar **DESCARGAR Y PROCESAR PO**.
 
@@ -103,7 +103,22 @@ El libro actualizado contiene las siete columnas operacionales:
 
 Se generan también las hojas **Control actualización** y **Cambios**, con estadísticas, fuentes y diferencias clasificadas como horario modificado, cambio de unidad, cambio de unidad y horario, registro nuevo o retirado.
 
-Las horas se guardan como texto para evitar problemas de visualización de Excel. Por ejemplo, 05:30 y 05:30:00 se consideran equivalentes al comparar horarios.
+Con base, el Anexo 1 guarda las horas como texto HH:mm:ss. Sin base y en Anexo 8 se usan horas numéricas de Excel con segundos. Por ejemplo, 05:30 y 05:30:00 se consideran equivalentes al comparar horarios.
+
+## Controles antes de exportar
+
+- Cada unidad de Anexo 1 debe tener un solo libro. Comprueba que la carpeta, la cabecera identificable y las filas correspondan a la misma unidad. Un registro con datos y sin unidad detiene el proceso.
+- En el Anexo 8 original conserva el orden Unidad, Código TS, Código Usuario, Sentido, Tipo Día, Hora Salida, MH, Periodo y Tipo Bus. Si hay dos tablas visibles de salidas, prepara una copia con una sola tabla. En la conversión de Anexo 4 se excluye FS en Sentido. Las salidas idénticas se conservan y se avisa en el registro.
+- Los ZIP manuales y de PO admiten cuatro niveles anidados, con presupuesto acumulado de 4 GiB para archivos internos ZIP y Excel. Cada libro en el ZIP puede ocupar hasta 512 MiB.
+- Si hay datos auxiliares desde H y el servicio de esa fila cambia, trabaja con una copia de A:G y conserva la base original. Renombra las hojas propias llamadas **Cambios** o **Control actualización** antes de procesar.
+- Usa Tab y Mayús+Tab para recorrer los controles. Espacio activa la opción enfocada. Escape cierra el selector o solicita detener la tarea en curso. La ventana admite cambio de tamaño y desplazamiento.
+- Sin compresión, **Por unidad** crea una carpeta con sufijo ` - por unidad`. El PO integral crea una carpeta nueva con sufijo ` - PO`. **Ambos** en Anexos genera el Excel y la carpeta de unidades. La aplicación pregunta antes de reemplazar cada archivo existente.
+
+## Verificación y recuperación
+
+La aplicación vuelve a abrir los libros antes de publicarlos, compara las filas operacionales con los registros preparados y comprueba la integridad de los miembros ZIP. Detener durante una operación de Excel puede tardar hasta el siguiente punto de cancelación.
+
+Si el equipo se apaga durante una publicación de varios archivos, busca `.redts-recovery-*.json` en la carpeta del primer destino. Guarda una copia de esa carpeta y de las subcarpetas antes de intervenir. El registro identifica el destino (`Destination`), el temporal (`Prepared`) y el respaldo anterior (`Previous`). Un respaldo vacío significa que no existía archivo previo. Compara los libros y restaura solo desde una copia verificada. El programa evita restaurar automáticamente a partir de un registro que pudiera estar desactualizado. Un fallo de restauración informa la ruta del registro.
 
 ## Compilador portable local
 
@@ -118,8 +133,10 @@ En PowerShell:
 ```powershell
 git clone https://github.com/xDraker/RED-TS-Updater-GO.git
 cd RED-TS-Updater-GO
-go mod tidy
+go mod download
 go mod verify
+go mod tidy -diff
+go vet ./...
 go test ./...
 $env:CGO_ENABLED = "0"
 $env:GOOS = "windows"
@@ -139,6 +156,7 @@ RED-TS-Updater-GO/
 ├── output.go         # Generación del Excel actualizado
 ├── engine_test.go    # Pruebas unitarias
 ├── go.mod            # Dependencias
+├── go.sum            # Sumas de los módulos
 └── README.md         # Documentación
 ```
 
