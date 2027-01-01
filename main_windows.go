@@ -448,28 +448,3 @@ func processMixed4(source,reference,dest string,output int,overwrite bool,log fu
  if !strings.EqualFold(filepath.Ext(source),".zip"){return fmt.Errorf("Para incluir U2 a U5, seleccione el ZIP completo del PO o deje el origen vacío para descargarlo")}
  return processPO(source,reference,dest,output,overwrite,log,false)
 }
-
-func appendLocal8(z *zip.Writer,source,dir string,log func(string))error{
- source=strings.TrimSpace(source);if source==""{return nil}
- count:=0
- add:=func(name string,rd io.Reader,size int64)error{
- if e:=checkStop();e!=nil{return e}
- if size>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
- count++;w,e:=z.Create(fmt.Sprintf("local/%04d-%s",count,filepath.Base(name)));if e!=nil{return e}
- if e=poCopy(w,rd,size,nil);e!=nil{return e};log("Anexo local añadido: "+name);return nil
- }
- switch strings.ToLower(filepath.Ext(source)){
- case ".zip":
- budget:=poMaxBytes
- if e:=poWalk(source,"",dir,0,&budget,func(entry *zip.File,name string)error{
- if strings.HasPrefix(filepath.Base(name),"~$"){return nil}
- rd,e:=entry.Open();if e!=nil{return e};defer rd.Close()
- return add(name,rd,int64(entry.UncompressedSize64))
- });e!=nil{return e}
- case ".xlsx",".xlsm":
- f,e:=os.Open(source);if e!=nil{return e};defer f.Close();st,e:=f.Stat();if e!=nil{return e};if e=add(source,f,st.Size());e!=nil{return e}
- default:return fmt.Errorf("Seleccione un Excel o ZIP de Anexos 8 adicionales")
- }
- if count==0{return fmt.Errorf("No se encontraron Anexos 8 adicionales en %s",source)}
- return nil
-}

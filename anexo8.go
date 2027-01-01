@@ -96,9 +96,12 @@ func processDepartureOutput(input,dest string,convert bool,output int,overwrite 
 func processDepartureOutputWithInputs(input,dest string,convert bool,output int,overwrite bool,log func(string),extraInputs []string,reference ...string)error{
  a,_:=filepath.Abs(input);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al origen")}
  var all []Departure;var embedded []Departure;var meta AnnexMeta; metas:=map[string]AnnexMeta{}
- read:=func(f *excelize.File,name string)error{
+ read:=func(f *excelize.File,name string,archiveMember ...bool)error{
  defer f.Close();r,m,x,e:=readDepartures(f,convert);if e!=nil{return fmt.Errorf("%s: %w",name,e)}
  {if e:=scanUserCodes(f,func(u,t,v string){embedded=append(embedded,Departure{u,t,v})});e!=nil{return e}}
+ if len(archiveMember)>0 && archiveMember[0] {
+  u,e:=annexOnePathUnit(name);if e!=nil{return e};if u!=""{for _,d:=range r{if poNumber(d[0])!=u{return fmt.Errorf("%s: unidad de fila %q no coincide con U%s de la ruta",name,d[0],u)}}}
+ }
  grouped:=map[string][]Departure{};for _,d:=range r{grouped[d[0]]=append(grouped[d[0]],d)}
  for u,rows:=range grouped{
   if _,ok:=metas[u];ok{return fmt.Errorf("unidad repetida U%s en %s; evite mezclar anexos de la misma unidad",u,name)}
@@ -114,7 +117,13 @@ func processDepartureOutputWithInputs(input,dest string,convert bool,output int,
  all=append(all,r...);log(fmt.Sprintf("%s: %d salidas, %d FS excluidos",name,len(r),x));return nil
 }
 
- if strings.EqualFold(filepath.Ext(input),".zip"){z,e:=zip.OpenReader(input);if e!=nil{return e};defer z.Close();for _,entry:=range z.File{if e:=checkStop();e!=nil{return e};ext:=strings.ToLower(filepath.Ext(entry.Name));if ext!=".xlsx"&&ext!=".xlsm"{continue};if strings.HasPrefix(filepath.Base(entry.Name),"~$"){continue};rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return e};if e=read(f,entry.Name);e!=nil{return e}}}else{f,e:=excelize.OpenFile(input);if e!=nil{return e};if e=read(f,input);e!=nil{return e}}
+ if strings.EqualFold(filepath.Ext(input),".zip"){
+  if e:=walkManualExcelZIP(input,func(entry *zip.File,name string)error{
+   rd,e:=entry.Open();if e!=nil{return fmt.Errorf("%s: %w",name,e)}
+   f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return fmt.Errorf("%s: %w",name,e)}
+   return read(f,name,true)
+  });e!=nil{return e}
+ }else{f,e:=excelize.OpenFile(input);if e!=nil{return e};if e=read(f,input);e!=nil{return e}}
  if len(all)==0{return fmt.Errorf("sin anexos válidos")}
  if e:=validateUserCodes(all,embedded,reference,recoverOfficialUsers,log);e!=nil{return e}
  sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})

@@ -119,24 +119,38 @@ func poExpected(unit string) int {
 // Walk ZIPs without extracting arbitrary member paths to disk. Nested archives
 // use generated temporary files, limited in depth and total expanded ZIP size.
 func poWalk(archive,prefix,dir string,depth int,budget *int64,visit func(*zip.File,string)error, observe ...func(string))error{
-	if depth>4{return fmt.Errorf("ZIP anidado demasiado profundo")}
-	z,e:=zip.OpenReader(archive);if e!=nil{return e};defer z.Close()
-	for _,entry:=range z.File{
-		if e:=checkStop();e!=nil{return e}
-		name:=prefix+strings.ReplaceAll(entry.Name,"\\","/")
-		for _, f:=range observe{f(name)}
-		if entry.FileInfo().IsDir()||strings.HasPrefix(path.Base(name),"~$"){continue}
-		switch strings.ToLower(path.Ext(name)){
-		case ".zip":
-			if entry.UncompressedSize64>uint64(*budget){return fmt.Errorf("límite de ZIP anidado: %s",name)}
-			*budget-=int64(entry.UncompressedSize64)
-			e=func()error{f,e:=os.CreateTemp(dir,"nested-*.zip");if e!=nil{return e};p:=f.Name();defer os.Remove(p);rd,e:=entry.Open();if e!=nil{f.Close();return e};e=poCopy(f,rd,int64(entry.UncompressedSize64),nil);rd.Close();ce:=f.Close();if e!=nil{return e};if ce!=nil{return ce};return poWalk(p,name+"/",dir,depth+1,budget,visit,observe...)}()
-			if e!=nil{return e}
-		case ".xlsx",".xlsm":
-			if e=visit(entry,name);e!=nil{return e}
-		}
-	}
-	return nil
+ return poWalkMembers(archive,prefix,dir,depth,budget,map[string]bool{},visit,observe...)
+}
+func poWalkMembers(archive,prefix,dir string,depth int,budget *int64,seen map[string]bool,visit func(*zip.File,string)error,observe ...func(string))error{
+ if depth>4{return fmt.Errorf("ZIP anidado demasiado profundo: %s",prefix)}
+ z,e:=zip.OpenReader(archive);if e!=nil{return fmt.Errorf("ZIP %s: %w",prefix,e)};defer z.Close()
+ for _,entry:=range z.File{
+  if e:=checkStop();e!=nil{return e}
+  member,e:=safeZipMember(entry.Name);if e!=nil{return e}
+  name:=prefix+member
+  for _,f:=range observe{f(name)}
+  if entry.FileInfo().IsDir()||strings.HasPrefix(path.Base(name),"~$"){continue}
+  ext:=strings.ToLower(path.Ext(name));if ext!=".zip"&&ext!=".xlsx"&&ext!=".xlsm"{continue}
+  if entry.Mode()&os.ModeSymlink!=0{return fmt.Errorf("enlace no permitido en ZIP: %s",name)}
+  key:=strings.ToLower(name);if seen[key]{return fmt.Errorf("miembro ZIP duplicado: %s",name)};seen[key]=true
+  if *budget<0||entry.UncompressedSize64>uint64(*budget){return fmt.Errorf("límite de ZIP/Excel expandido: %s",name)}
+  *budget-=int64(entry.UncompressedSize64)
+  if ext==".zip"{
+   e=func()error{
+    f,e:=os.CreateTemp(dir,"nested-*.zip");if e!=nil{return e}
+    p:=f.Name();defer os.Remove(p)
+    rd,e:=entry.Open();if e!=nil{f.Close();return e}
+    e=poCopy(f,rd,int64(entry.UncompressedSize64),nil);rd.Close();ce:=f.Close()
+    if e!=nil{return e};if ce!=nil{return ce}
+    return poWalkMembers(p,name+"/",dir,depth+1,budget,seen,visit,observe...)
+   }()
+   if e!=nil{return fmt.Errorf("%s: %w",name,e)}
+  }else{
+   if entry.UncompressedSize64>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
+   if e=visit(entry,name);e!=nil{return e}
+  }
+ }
+ return nil
 }
 func processPO(source,reference,dest string,output int,overwrite bool,log func(string),only4 ...bool)error{
 	dir,e:=os.MkdirTemp("","redts-po-*");if e!=nil{return e};defer os.RemoveAll(dir)
