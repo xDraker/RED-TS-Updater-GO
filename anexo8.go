@@ -51,22 +51,28 @@ func readCapacityTable(rr [][]string) [][]string {
 }
 func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,error){
  var meta AnnexMeta
+ var original annex8Table
+ if !convert {
+  var e error
+  original,e=findAnnex8Table(f);if e!=nil{return nil,meta,0,e}
+ }
  for _,s:=range f.GetSheetList(){
+  if !convert && s!=original.sheet{continue}
   rr,e:=f.GetRows(s,excelize.Options{RawCellValue:true});if e!=nil{return nil,meta,0,e}
   for h,r:=range rr {if h>24{break}
    cols:=annexColumns(r)
-   if convert {if cols[0]<0||cols[1]<0||cols[3]<0||cols[4]<0||cols[5]<0||cols[6]<0{continue}} else {if !strings.EqualFold(val(r,5),"Hora Salida")||!strings.EqualFold(val(r,3),"Sentido"){continue}}
+   if convert {if cols[0]<0||cols[1]<0||cols[3]<0||cols[4]<0||cols[5]<0||cols[6]<0{continue}} else {if h!=original.row{continue}}
    meta.Unit,_=f.GetCellValue(s,"D2");meta.Year,_=f.GetCellValue(s,"D3");meta.From,_=f.GetCellValue(s,"D4");meta.To,_=f.GetCellValue(s,"D5")
    if convert {if caps,e:=f.GetRows("Diccionario");e==nil {for i,c:=range caps {if headerKey(val(c,1))!="tipologia"||headerKey(val(c,2))!="capacidad"{continue};for _,v:=range caps[i+1:]{n,e:=strconv.Atoi(val(v,2));if e!=nil||n<=0||val(v,1)==""{break};meta.Capacities=append(meta.Capacities,[]string{val(v,1),val(v,2)})};break}}}
    if !convert {for _,name:=range f.GetSheetList(){if headerKey(name)!="capacidades"&&headerKey(name)!="capacidad"&&headerKey(name)!=headerKey("U"+meta.Unit+"_Capacidades"){continue};if caps,e:=f.GetRows(name);e==nil{meta.Capacities=readCapacityTable(caps);if len(meta.Capacities)>0{break}}}}
    var out []Departure;excluded:=0
    var points map[int][]string
    if !convert && s=="Salidas" {points,e=readInjectionPoints(f);if e!=nil{return nil,meta,excluded,e}}
-   for j,r:=range rr[h+1:] {if e:=checkStop();e!=nil{return nil,meta,excluded,e};unitColumn:=0;if convert{unitColumn=cols[0]};if val(r,unitColumn)==""{continue};var d Departure
-    if convert {if strings.EqualFold(val(r,cols[3]),"FS"){excluded++;continue};d=Departure{val(r,cols[0]),val(r,cols[1]),val(r,cols[2]),val(r,cols[3]),val(r,cols[4]),val(r,cols[5]),"","",val(r,cols[6])};if injected(d){d[injectionPoint]=val(r,cols[7])}} else {copy(d[:departureColumns],r);for k:=0;k<departureColumns;k++{d[k]=strings.TrimSpace(d[k])}}
+   for j,r:=range rr[h+1:] {if e:=checkStop();e!=nil{return nil,meta,excluded,e};unitColumn:=original.columns[0];if convert{unitColumn=cols[0]};if val(r,unitColumn)==""{continue};var d Departure
+    if convert {if strings.EqualFold(val(r,cols[3]),"FS"){excluded++;continue};d=Departure{val(r,cols[0]),val(r,cols[1]),val(r,cols[2]),val(r,cols[3]),val(r,cols[4]),val(r,cols[5]),"","",val(r,cols[6])};if injected(d){d[injectionPoint]=val(r,cols[7])}} else {for k,c:=range original.columns{d[k]=val(r,c)}}
     switch strings.ToLower(d[3]){case "ida":d[3]="Ida";case "ret","retorno":d[3]="Retorno";default:return nil,meta,excluded,fmt.Errorf("%s fila %d: sentido inválido %q",s,h+j+2,d[3])}
     day:=dayIndex(d[4]);if day<0{return nil,meta,excluded,fmt.Errorf("tipo día inválido: %s",d[4])};d[4]=[]string{"Laboral","Sábado","Domingo"}[day]
-    d[5],e=departureTime(d[5]);if e!=nil{hourColumn:=6;if convert{hourColumn=cols[5]+1};return nil,meta,excluded,sourceCellError(s,hourColumn,h+j+2,e)}
+    d[5],e=departureTime(d[5]);if e!=nil{hourColumn:=original.columns[5]+1;if convert{hourColumn=cols[5]+1};return nil,meta,excluded,sourceCellError(s,hourColumn,h+j+2,e)}
     if d[1]==""||d[8]==""{return nil,meta,excluded,fmt.Errorf("%s fila %d incompleta",s,h+j+2)}
     if saved,ok:=points[h+j+2];ok{if e=restoreInjectionPoint(&d,saved);e!=nil{return nil,meta,excluded,e};delete(points,h+j+2)}
     out=append(out,d)
