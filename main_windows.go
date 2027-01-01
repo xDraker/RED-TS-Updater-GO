@@ -423,23 +423,23 @@ func main() {
 func processAuto8(source,reference,dest string,output int,overwrite bool,log func(string))error{return processAuto8Selected(source,reference,dest,output,overwrite,log,"",nil)}
 func processAuto8Selected(source,reference,dest string,output int,overwrite bool,log func(string),archive string,chosen map[string]bool)error{
  dir,e:=os.MkdirTemp("","redts-auto8-*");if e!=nil{return e};defer os.RemoveAll(dir)
- if archive==""{archive,e=poDownload("",dir,log);if e!=nil{return e}}
+ origin:=traceFilename(archive);if archive==""{archive,origin,e=downloadPO("",dir,log);if e!=nil{return e}}
  selected:=filepath.Join(dir,"anexos8.zip")
  f,e:=os.Create(selected);if e!=nil{return e}
- z:=zip.NewWriter(f);found:=map[string]bool{};budget:=poMaxBytes
+ z:=zip.NewWriter(f);found:=map[string]bool{};aliases:=map[string]traceSource{};budget:=poMaxBytes
  e=poWalk(archive,"",dir,0,&budget,func(entry *zip.File,name string)error{
  u:=poUnit(name);if (u!="2"&&u!="3"&&u!="4"&&u!="5")||poAnnex(name)!=8{return nil}
  if chosen!=nil&&!chosen[name]{return nil};if found[u]{return fmt.Errorf("U%s: Anexo 8 duplicado",u)}
  if entry.UncompressedSize64>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
  rd,e:=entry.Open();if e!=nil{return e};defer rd.Close()
- w,e:=z.Create("U"+u+" - Anexo 8"+filepath.Ext(name));if e!=nil{return e}
+ member:="U"+u+" - Anexo 8"+filepath.Ext(name);w,e:=z.Create(member);if e!=nil{return e};aliases[member]=traceSource{archive:origin,member:name}
  if e=poCopy(w,io.Reader(rd),int64(entry.UncompressedSize64),nil);e!=nil{return e}
  found[u]=true;log("Seleccionado: "+name);return nil
  })
  if e==nil{e=appendLocal8(z,source,dir,log)}
  ce:=z.Close();fe:=f.Close();if e!=nil{return e};if ce!=nil{return ce};if fe!=nil{return fe}
  if chosen!=nil{if len(found)!=len(chosen){return fmt.Errorf("faltan anexos seleccionados en el ZIP temporal")}};if chosen==nil{for _,u:=range []string{"2","3","4","5"}{if !found[u]{return fmt.Errorf("Falta Anexo 8 de U%s en PO vigente",u)}}}
- return processDepartureOutputWithInputs(selected,dest,false,output,overwrite,log,[]string{source},reference,archive)
+ return processDepartureOutputTraced(selected,dest,false,output,overwrite,log,[]string{source},aliases,source,reference,archive)
 }
 
 func processMixed4(source,reference,dest string,output int,overwrite bool,log func(string))error{

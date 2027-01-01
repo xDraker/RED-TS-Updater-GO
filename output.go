@@ -48,13 +48,17 @@ func writeOutput(f *excelize.File, s string, old, rows []Row, sources []Source, 
 		return e
 	}
 	for r := 3; r <= len(rr); r++ {
- if e:=checkStop();e!=nil{return e}
+		if e := checkStop(); e != nil {
+			return e
+		}
 		for c := 1; c <= 7; c++ {
 			set(s, c, r, "")
 		}
 	}
 	for i, r := range rows {
- if e:=checkStop();e!=nil{return e}
+		if e := checkStop(); e != nil {
+			return e
+		}
 		for j, v := range r {
 			a, _ := excelize.CoordinatesToCellName(j+1, i+3)
 			check(f.SetCellStyle(s, a, a, styles[j]))
@@ -112,19 +116,22 @@ func writeOutput(f *excelize.File, s string, old, rows []Row, sources []Source, 
 		}
 		line(control, 11+i, k, n)
 	}
-	line(control, 18, "Unidad", "Vigencia desde", "Vigencia hasta", "Registros", "Archivo fuente")
-	check(f.SetCellStyle(control, "A18", "E18", header))
+	line(control, 18, "Unidad", "Vigencia desde", "Vigencia hasta", "Registros", "Archivo fuente", "Estado de vigencia")
+	check(f.SetCellStyle(control, "A18", "F18", header))
 	for i, v := range sources {
-		line(control, 19+i, v.Unit, v.From, v.To, v.Count, v.File)
+		line(control, 19+i, v.Unit, v.From, v.To, v.Count, v.File, v.validityNotice)
 	}
 	line(control, 20+len(sources), "Unidades ausentes del ZIP conservadas; código usuario de columna C; horas como texto.")
 	check(f.SetColWidth(control, "A", "A", 38))
 	check(f.SetColWidth(control, "B", "D", 20))
 	check(f.SetColWidth(control, "E", "E", 58))
+	check(f.SetColWidth(control, "F", "F", 65))
 	line(ch, 1, "Tipo de cambio", "Unidad (o traslado)", "Código Usuario Servicio", "Sentido", "Tipo Día", "Tramo Horario", "Hora inicio anterior", "Hora término anterior", "Hora inicio nueva", "Hora término nueva")
 	check(f.SetCellStyle(ch, "A1", "J1", header))
 	for i, c := range changes {
- if e:=checkStop();e!=nil{return e}
+		if e := checkStop(); e != nil {
+			return e
+		}
 		r := c.New
 		if r == nil {
 			r = c.Old

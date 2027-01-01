@@ -32,7 +32,8 @@ func processPO1Input(input poInput,dest,dir string,overwrite bool,log func(strin
  },input.observeDeclaredUnit(seen));if e!=nil{return e}
  if e:=checkPOCoverage(input.expected,seen,found,func(string)int{return 1},func(string)bool{return true});e!=nil{return e}
  if len(rows)==0{return fmt.Errorf("sin Anexos 1")}
- if len(input.expected)>0{log("Cobertura de Anexos 1 verificada contra la nómina esperada.")}
+ coverage:="Cobertura del PO completo no confirmada (sin nómina independiente)"
+ if len(input.expected)>0{coverage="Cobertura de Anexos 1 verificada contra la nómina esperada";log("Cobertura de Anexos 1 verificada contra la nómina esperada.")}
  if _,e=index(rows);e!=nil{return e}
  sort.SliceStable(rows,func(i,j int)bool{a,_:=strconv.Atoi(rows[i][0]);b,_:=strconv.Atoi(rows[j][0]);if a!=b{return a<b};return rows[i].key()<rows[j].key()})
  if len(bases)>0{
@@ -43,7 +44,9 @@ func processPO1Input(input poInput,dest,dir string,overwrite bool,log func(strin
  sort.SliceStable(rows,func(i,j int)bool{a,_:=strconv.Atoi(rows[i][0]);b,_:=strconv.Atoi(rows[j][0]);if a!=b{return a<b};return rows[i].key()<rows[j].key()})
  changes,e:=compare(old,rows);if e!=nil{return e}
  if e=writeOutput(f,sheet,old,rows,sources,changes);e!=nil{return e}
- return writeExport(dest,overwrite,func(p string)error{return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateAnexo1(reopened,sheet,rows,sources,changes,true)})},append([]string{archive},bases...)...)
+ trace:=traceAnexo1Cells(anexo1Trace{origin:poTraceOrigin(input),base:traceFilename(base),coverage:coverage},old,rows,sources)
+ if e=annotateAnexo1(f,trace);e!=nil{return e}
+ return writeExport(dest,overwrite,func(p string)error{return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateAnexo1(reopened,sheet,rows,sources,changes,true,trace)})},append([]string{archive},bases...)...)
  }
  f:=excelize.NewFile();defer f.Close();s:="Horarios RED-Transantiago";if e=f.SetSheetName("Sheet1",s);e!=nil{return e}
  if e=f.SetSheetRow(s,"A2",&[]string{"Unidad de Servicio","Código Usuario Servicio","Sentido","Tipo Día","Tramo Horario","Hora Inicio Servicio","Hora Término Servicio"});e!=nil{return e}
@@ -63,7 +66,9 @@ func processPO1Input(input poInput,dest,dir string,overwrite bool,log func(strin
  if e=f.SetCellValue("Control actualización","A3","Sin Excel base: no se compararon versiones");e!=nil{return e}
  if e=f.SetCellValue("Control actualización",fmt.Sprintf("A%d",20+len(sources)),"Consolidación inicial de Anexos 1; sin comparación histórica. Horas Excel.");e!=nil{return e}
  if e=f.DeleteSheet("Cambios");e!=nil{return e}
- return writeExport(dest,overwrite,func(p string)error{return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateAnexo1(reopened,s,rows,sources,nil,false)})},append([]string{archive},bases...)...)
+ trace:=traceAnexo1Cells(anexo1Trace{origin:poTraceOrigin(input),base:"Sin Excel base",coverage:coverage},nil,rows,sources)
+ if e=annotateAnexo1(f,trace);e!=nil{return e}
+ return writeExport(dest,overwrite,func(p string)error{return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateAnexo1(reopened,s,rows,sources,nil,false,trace)})},append([]string{archive},bases...)...)
 }
 func compressedOutput(dest string,overwrite bool,run func(string)error,inputs ...string)error{
  return writeExport(dest,overwrite,func(p string)error{

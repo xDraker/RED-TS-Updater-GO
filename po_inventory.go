@@ -23,6 +23,7 @@ func officialPOInventory(address string) []string {
 type poInput struct {
 	archive  string
 	expected []string
+	source   string
 }
 
 // In full mode, a unit folder or non-Excel annex is also evidence of that
@@ -84,12 +85,14 @@ func preparePOInput(source, dir string, declared []string, log func(string)) (po
 	}
 	source = strings.TrimSpace(source)
 	archive := source
+	var publishedSource string
 	if source == "" || strings.HasPrefix(strings.ToLower(source), "https://") {
 		var address string
 		archive, address, err = downloadPO(source, dir, log)
 		if err != nil {
 			return poInput{}, err
 		}
+		publishedSource = address
 		if official := officialPOInventory(address); len(official) > 0 {
 			if len(expected) > 0 && strings.Join(expected, ",") != strings.Join(official, ",") {
 				return poInput{}, fmt.Errorf("la nómina declarada no coincide con la nómina oficial del PO de diciembre 2026")
@@ -105,7 +108,7 @@ func preparePOInput(source, dir string, declared []string, log func(string)) (po
 	if len(expected) > 0 {
 		log("Nómina esperada: U" + strings.Join(expected, ", U"))
 	}
-	return poInput{archive: archive, expected: expected}, nil
+	return poInput{archive: archive, expected: expected, source: publishedSource}, nil
 }
 
 // Partial mode still checks units that appear. Full mode additionally checks
