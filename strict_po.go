@@ -49,13 +49,16 @@ func integratedPO(source, reference, dest string, output int, overwrite, compres
 	if compress {
 		return compressedOutput(dest, overwrite, run, input.archive, reference)
 	}
+	if e := validateExportPath(dest); e != nil {
+		return e
+	}
 	if _, e := os.Stat(dest); e == nil {
 		return fmt.Errorf("la carpeta de salida ya existe: %s; elija otro nombre", dest)
 	} else if !os.IsNotExist(e) {
 		return e
 	}
 	if e = os.MkdirAll(filepath.Dir(dest), 0755); e != nil {
-		return e
+		return describeExportError(e)
 	}
 	stage, e := os.MkdirTemp(filepath.Dir(dest), "redts-integral-*")
 	if e != nil {
@@ -68,5 +71,5 @@ func integratedPO(source, reference, dest string, output int, overwrite, compres
 	if e = checkStop(); e != nil {
 		return e
 	}
-	return os.Rename(stage, dest)
+	return describeExportError(os.Rename(stage, dest))
 }

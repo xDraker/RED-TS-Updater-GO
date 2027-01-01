@@ -67,15 +67,18 @@ func protectExportInputs(path string, inputs ...string) error {
 }
 
 func stageExport(path string, write func(string) error) (string, error) {
+	if err := validateExportPath(path); err != nil {
+		return "", err
+	}
 	if err := checkStop(); err != nil {
 		return "", err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return "", err
+		return "", describeExportError(err)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".redts-*"+filepath.Ext(path))
 	if err != nil {
-		return "", err
+		return "", describeExportError(err)
 	}
 	stage := tmp.Name()
 	ok := false
@@ -88,7 +91,7 @@ func stageExport(path string, write func(string) error) (string, error) {
 		return "", err
 	}
 	if err = write(stage); err != nil {
-		return "", err
+		return "", describeExportError(err)
 	}
 	f, err := os.OpenFile(stage, os.O_RDWR, 0)
 	if err != nil {
@@ -107,15 +110,18 @@ func stageExport(path string, write func(string) error) (string, error) {
 
 func prepareExport(path string, overwrite bool, inputs ...string) (stagedExport, error) {
 	j := stagedExport{path: path}
-	if err := protectExportInputs(path, inputs...); err != nil {
+	if err := validateExportPath(path); err != nil {
 		return j, err
+	}
+	if err := protectExportInputs(path, inputs...); err != nil {
+		return j, describeExportError(err)
 	}
 	info, err := exportIdentity(path)
 	if err == nil && info != nil && !overwrite {
 		err = fmt.Errorf("destino existente: %s", path)
 	}
 	j.before = info
-	return j, err
+	return j, describeExportError(err)
 }
 
 func sameExport(a, b os.FileInfo) bool {
