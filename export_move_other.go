@@ -14,3 +14,7 @@ func moveExport(src, dst string, replace bool) error {
 }
 
 func snapshotExport(_ string, info os.FileInfo) (os.FileInfo, error) { return info, nil }
+
+// POSIX paths have different naming rules; do not impose Win32 restrictions.
+func validateExportPath(path string) error { return nil }
+func describeExportError(err error) error  { return err }
