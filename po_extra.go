@@ -24,8 +24,8 @@ func processPO1Input(input poInput,dest,dir string,overwrite bool,log func(strin
  e:=poWalk(archive,"",dir,0,&budget,func(z *zip.File,name string)error{
  u:=poUnit(name);if u!=""{seen[u]=true};if poAnnex(name)!=1{return nil}
  if z.UncompressedSize64>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
- rr,src,e:=readAnnex(z);if e!=nil{return fmt.Errorf("%s: %w",name,e)}
- if u==""{u=poNumber(src.Unit)};if u==""{return fmt.Errorf("unidad desconocida: %s",name)}
+ rr,src,e:=readAnnex(z,name);if e!=nil{return fmt.Errorf("%s: %w",name,e)}
+ u=src.Unit
  if found[u]{return fmt.Errorf("Anexo 1 duplicado U%s",u)}
  for _,r:=range rr{if poNumber(r[0])!=u{return fmt.Errorf("unidad de fila incompatible: %s",name)}}
  found[u]=true;src.Unit=u;src.File=name;sources=append(sources,src);rows=append(rows,rr...);log(fmt.Sprintf("U%s: %d registros",u,len(rr)));return nil

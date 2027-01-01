@@ -6,7 +6,6 @@ import (
 	"github.com/xuri/excelize/v2"
 	"math"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -164,7 +163,7 @@ func readRows(f *excelize.File, s string, start int, _ bool) ([]Row, error) {
 	return rows, e
 }
 
-func readAnnexOneRows(f *excelize.File, s string, rr [][]string, start int, c [7]int) ([]Row, error) {
+func readAnnexOneRows(f *excelize.File, s string, rr [][]string, start int, c [7]int, expected ...string) ([]Row, error) {
 	var out []Row
 	for i := start; i <= len(rr); i++ {
 		if e := checkStop(); e != nil {
@@ -175,7 +174,16 @@ func readAnnexOneRows(f *excelize.File, s string, rr [][]string, start int, c [7
 		if r[0] == "" {
 			continue
 		}
-		if _, e := strconv.Atoi(r[0]); e != nil {
+		if len(expected) > 0 {
+			unit := poNumber(r[0])
+			if unit == "" {
+				return nil, sourceCellError(s, c[0], i, fmt.Errorf("unidad inválida %q", r[0]))
+			}
+			if unit != expected[0] {
+				return nil, sourceCellError(s, c[0], i, fmt.Errorf("unidad de fila U%s no coincide con U%s indicada para el Anexo 1", unit, expected[0]))
+			}
+			r[0] = unit
+		} else if _, e := strconv.Atoi(r[0]); e != nil {
 			return nil, sourceCellError(s, c[0], i, fmt.Errorf("unidad inválida %q", r[0]))
 		}
 		for j := 1; j < 5; j++ {
@@ -195,8 +203,12 @@ func readAnnexOneRows(f *excelize.File, s string, rr [][]string, start int, c [7
 	}
 	return out, nil
 }
-func readAnnex(z *zip.File) ([]Row, Source, error) {
+func readAnnex(z *zip.File, fullName ...string) ([]Row, Source, error) {
 	var src Source
+	name := z.Name
+	if len(fullName) > 0 {
+		name = fullName[0]
+	}
 	src.File = filepath.Base(z.Name)
 	rd, e := z.Open()
 	if e != nil {
@@ -218,13 +230,6 @@ func readAnnex(z *zip.File) ([]Row, Source, error) {
 		if strings.Contains(strings.ToUpper(v), "ANEXO") {
 			info = s
 			break
-		}
-	}
-	src.Unit, _ = cell(f, info, 4, 2, false)
-	if _, e := strconv.Atoi(src.Unit); e != nil {
-		m := regexp.MustCompile(`(?i)\bU(\d+)\b`).FindStringSubmatch(src.File)
-		if len(m) > 1 {
-			src.Unit = m[1]
 		}
 	}
 	src.From, _ = cell(f, info, 4, 4, false)
@@ -265,7 +270,11 @@ func readAnnex(z *zip.File) ([]Row, Source, error) {
 	if table == "" {
 		return nil, src, fmt.Errorf("encabezado de Anexo 1 no encontrado en hojas visibles")
 	}
-	parsed, e := readAnnexOneRows(f, table, rows, first, columns)
+	src.Unit, e = annexOneExpectedUnit(f, name, table, first)
+	if e != nil {
+		return nil, src, e
+	}
+	parsed, e := readAnnexOneRows(f, table, rows, first, columns, src.Unit)
 	src.Count = len(parsed)
 	if e == nil && len(parsed) == 0 {
 		e = fmt.Errorf("anexo vacío en hoja %q", table)
@@ -387,7 +396,7 @@ func process(base, archive, dest string, log func(string), replace ...bool) erro
 			return fmt.Errorf("%s: %w", entry.Name, e)
 		}
 		for _, r := range rr {
-			units[r[0]] = true
+			units[poNumber(r[0])] = true
 		}
 		rows = append(rows, rr...)
 		sources = append(sources, src)
@@ -397,7 +406,7 @@ func process(base, archive, dest string, log func(string), replace ...bool) erro
 		return fmt.Errorf("ZIP sin anexos Excel")
 	}
 	for _, r := range old {
-		if !units[r[0]] {
+		if !units[poNumber(r[0])] {
 			rows = append(rows, r)
 		}
 	}
