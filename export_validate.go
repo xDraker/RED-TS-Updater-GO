@@ -15,6 +15,9 @@ import (
 // A successful SaveAs is not enough: reopen the staged file and compare the
 // operational contents before allowing it to replace any destination.
 func saveCheckedWorkbook(f *excelize.File, path string, validate func(*excelize.File) error) error {
+	if e := checkStop(); e != nil {
+		return e
+	}
 	if e := f.SaveAs(path); e != nil {
 		return e
 	}
@@ -29,7 +32,7 @@ func checkWorkbook(path string, validate func(*excelize.File) error) error {
 	if e := checkStop(); e != nil {
 		return e
 	}
-	f, e := excelize.OpenFile(path)
+	f, e := openWorkbookFile(path)
 	if e != nil {
 		return fmt.Errorf("no se pudo reabrir Excel preparado: %w", e)
 	}
@@ -68,7 +71,7 @@ func validateAnexo1(f *excelize.File, sheet string, want []Row, sources []Source
 			return fmt.Errorf("hoja %q: registro %d no coincide", sheet, i+1)
 		}
 	}
-	ctl, e := f.GetRows("Control actualización")
+	ctl, e := workbookRows(f, "Control actualización")
 	if e != nil {
 		return e
 	}
@@ -107,7 +110,7 @@ func validateAnexo1(f *excelize.File, sheet string, want []Row, sources []Source
 	if idx < 0 {
 		return fmt.Errorf("falta hoja Cambios")
 	}
-	rr, e := f.GetRows("Cambios")
+	rr, e := workbookRows(f, "Cambios")
 	if e != nil {
 		return e
 	}
@@ -221,7 +224,7 @@ func validateSummary(f *excelize.File, want []Departure, meta AnnexMeta, convert
 }
 
 func validateCapacities(f *excelize.File, sheet string, expected [][]string) error {
-	r, e := f.GetRows(sheet, excelize.Options{RawCellValue: true})
+	r, e := workbookRows(f, sheet, excelize.Options{RawCellValue: true})
 	if e != nil {
 		return e
 	}

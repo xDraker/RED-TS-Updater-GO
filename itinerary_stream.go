@@ -91,6 +91,9 @@ func writeItineraryStream(f *excelize.File, sheet string, rows []Departure, meta
 	var blocks [12][]int
 	max := 0
 	for i, d := range rows {
+		if err = checkStop(); err != nil {
+			return err
+		}
 		b := slot(d)
 		if b < 0 || b >= len(blocks) {
 			return fmt.Errorf("franja inválida en itinerario %q", sheet)

@@ -43,7 +43,7 @@ func writeOutput(f *excelize.File, s string, old, rows []Row, sources []Source, 
 		}
 		styles[c-1] = id
 	}
-	rr, e := f.GetRows(s)
+	rr, e := workbookRows(f,s)
 	if e != nil {
 		return e
 	}

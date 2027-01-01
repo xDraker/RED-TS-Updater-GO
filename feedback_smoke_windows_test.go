@@ -125,6 +125,7 @@ func TestPortableFeedbackCancel(t *testing.T) {
 			}
 		}
 	}
+	assertNoExportTemps(t, out)
 	if log == 0 || !strings.Contains(smokeText(log), "Cancelación solicitada") {
 		t.Fatal("registro no conserva la solicitud de detención")
 	}

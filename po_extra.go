@@ -38,7 +38,7 @@ func processPO1Input(input poInput,dest,dir string,overwrite bool,log func(strin
  sort.SliceStable(rows,func(i,j int)bool{a,_:=strconv.Atoi(rows[i][0]);b,_:=strconv.Atoi(rows[j][0]);if a!=b{return a<b};return rows[i].key()<rows[j].key()})
  if len(bases)>0{
  base:=bases[0];a,_:=filepath.Abs(base);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("la salida no puede sobrescribir el Excel base")}
- f,e:=excelize.OpenFile(base);if e!=nil{return e};defer f.Close();sheet:=f.GetSheetList()[0]
+ f,e:=openWorkbookFile(base);if e!=nil{return e};defer f.Close();sheet:=f.GetSheetList()[0]
  old,e:=readRows(f,sheet,3,false);if e!=nil{return e}
  for _,r:=range old{if !found[poNumber(r[0])]{rows=append(rows,r)}}
  sort.SliceStable(rows,func(i,j int)bool{a,_:=strconv.Atoi(rows[i][0]);b,_:=strconv.Atoi(rows[j][0]);if a!=b{return a<b};return rows[i].key()<rows[j].key()})

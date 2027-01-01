@@ -56,7 +56,7 @@ func (codes userCodeIndex) readReferences(refs []string) error {
 			}
 			continue
 		}
-		f, err := excelize.OpenFile(path)
+		f, err := openWorkbookFile(path)
 		if err != nil {
 			return err
 		}
@@ -94,6 +94,9 @@ func validateUserCodes(rows, embedded []Departure, refs []string, fallback func(
 	codes := make(userCodeIndex)
 	for _, source := range [][]Departure{rows, embedded} {
 		for _, d := range source {
+			if err := checkStop(); err != nil {
+				return err
+			}
 			codes.add(d[0], d[1], d[2])
 		}
 	}
@@ -102,6 +105,9 @@ func validateUserCodes(rows, embedded []Departure, refs []string, fallback func(
 	}
 	var recoveryErr error
 	for _, d := range rows {
+		if err := checkStop(); err != nil {
+			return err
+		}
 		if fallback != nil && strings.TrimSpace(d[2]) == "" && len(codes[userKey(d[0], d[1])]) == 0 {
 			log("Buscando equivalencias faltantes en Anexos 1 y 3 del PO vigente")
 			recoveryErr = fallback(codes, log)
@@ -200,7 +206,7 @@ func scanArchivedUserCodes(path string, onlyMappings bool, add func(string, stri
 			return err
 		}
 		defer r.Close()
-		f, err := excelize.OpenReader(r)
+		f, err := openWorkbookReader(r)
 		if err != nil {
 			return err
 		}
