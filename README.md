@@ -47,6 +47,8 @@ Las nuevas publicaciones ofrecen `RED-TS-Updater.exe` y `RED-TS-Updater.zip` con
 - Detección de claves duplicadas y registros incompletos.
 - Registro de procesamiento y generación de hojas de control y cambios.
 
+- Navegación por teclado: Tab y Mayús+Tab recorren los controles visibles y habilitados; Espacio o Enter activa el botón enfocado. Enter en un campo de texto no inicia el proceso. Escape cierra el selector sin guardar cambios o vuelve a la pestaña activa; durante el procesamiento enfoca DETENER PROCESO sin cancelar automáticamente.
+
 La geometría de las cuatro pestañas y del selector se comprueba automáticamente a 100 %, 125 % y 150 % de escala, incluyendo áreas reducidas. La CI de Windows también redimensiona el EXE real y verifica el acceso por desplazamiento. La comprobación visual en monitores físicos con distintos DPI permanece pendiente.
 
 ## Descarga automática desde Anexo 4 → 8
