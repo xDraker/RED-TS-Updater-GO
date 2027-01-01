@@ -41,14 +41,32 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Download dependencies
-        run: go mod tidy
+      - name: Check committed module metadata
+        run: go mod tidy -diff
 
-      - name: Verify module metadata
-        run: go mod verify
+      - name: Download and verify dependencies
+        shell: pwsh
+        run: |
+          go mod download
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go mod verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- go.mod go.sum
 
       - name: Test core on Windows
-        run: go test ./...
+        run: go test -mod=readonly ./...
+
+      - name: Vet core on Windows
+        run: go vet -mod=readonly ./...
+
+      - name: Check portable compiler syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'builder/Compilar.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { throw ($errors -join [Environment]::NewLine) }
 
       - name: Generate Windows version resources
         shell: pwsh
@@ -70,7 +88,7 @@ jobs:
           $env:CGO_ENABLED="0"
           $env:GOOS="windows"
           $env:GOARCH="amd64"
-          go build -trimpath -ldflags "-H=windowsgui -X 'main.appVersion=$env:APP_VERSION'" -o $env:EXE_NAME .
+          go build -mod=readonly -trimpath -ldflags "-H=windowsgui -X 'main.appVersion=$env:APP_VERSION'" -o $env:EXE_NAME .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $info = (Get-Item $env:EXE_NAME).VersionInfo
           if ($info.FileVersion -ne $env:WINDOWS_VERSION -or $info.ProductVersion -ne $env:WINDOWS_VERSION) {
@@ -86,7 +104,7 @@ jobs:
           REDTS_EXPECT_VERSION: ${{ steps.version.outputs.app_version }}
         run: |
           $env:REDTS_SMOKE_EXE = (Resolve-Path $env:EXE_NAME).Path
-          go test -count=1 -timeout=4m -run '^TestPortable(C0[13]|CriticalPO)$' -v .
+          go test -mod=readonly -count=1 -timeout=4m -run '^TestPortable(C0[13]|CriticalPO)$' -v .
 
       - name: Test the tagged title without publishing
         if: github.event_name == 'pull_request'
@@ -98,9 +116,12 @@ jobs:
           $env:GOARCH="amd64"
           $env:REDTS_EXPECT_VERSION = 'v3.14.159'
           $env:REDTS_SMOKE_EXE = Join-Path $env:RUNNER_TEMP 'RED-TS-title-test.exe'
-          go build -trimpath -ldflags "-H=windowsgui -X 'main.appVersion=$env:REDTS_EXPECT_VERSION'" -o $env:REDTS_SMOKE_EXE .
+          go build -mod=readonly -trimpath -ldflags "-H=windowsgui -X 'main.appVersion=$env:REDTS_EXPECT_VERSION'" -o $env:REDTS_SMOKE_EXE .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go test -count=1 -timeout=4m -run '^TestPortableC01$/^exporta$' -v .
+          go test -mod=readonly -count=1 -timeout=4m -run '^TestPortableC01$/^exporta$' -v .
+
+      - name: Confirm dependency files remain unchanged
+        run: git diff --exit-code -- go.mod go.sum
 
       - name: Package the tested portable EXE
         shell: pwsh

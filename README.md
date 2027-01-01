@@ -113,18 +113,21 @@ Ejecuta `Compilar.cmd` desde una copia del repositorio para preparar Go y MinGit
 
 Requisitos de desarrollo: Go 1.23.2 o compatible y acceso a las dependencias de Excelize 2.9.1.
 
+Las dependencias y sus sumas de verificación se incluyen en Git. La compilación y las pruebas no deben actualizar estos archivos; utiliza `go mod tidy -diff` para comprobarlos. Ejecuta `go mod tidy` solamente al modificar deliberadamente las dependencias y revisa el diff resultante.
+
 En PowerShell:
 
 ```powershell
 git clone https://github.com/xDraker/RED-TS-Updater-GO.git
 cd RED-TS-Updater-GO
-go mod tidy
+go mod tidy -diff
+go mod download
 go mod verify
-go test ./...
+go test -mod=readonly ./...
 $env:CGO_ENABLED = "0"
 $env:GOOS = "windows"
 $env:GOARCH = "amd64"
-go build -trimpath -ldflags "-s -w -H=windowsgui" -o RED-TS-Updater.exe .
+go build -mod=readonly -trimpath -ldflags "-s -w -H=windowsgui" -o RED-TS-Updater.exe .
 Get-FileHash RED-TS-Updater.exe -Algorithm SHA256
 ```
 
@@ -138,7 +141,7 @@ RED-TS-Updater-GO/
 ├── po_dtpm_test.go   # Pruebas de selección y consolidación mixta
 ├── output.go         # Generación del Excel actualizado
 ├── engine_test.go    # Pruebas unitarias
-├── go.mod            # Dependencias
+├── go.mod / go.sum   # Dependencias y verificaciones de integridad
 └── README.md         # Documentación
 ```
 

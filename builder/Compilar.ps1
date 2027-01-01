@@ -126,11 +126,26 @@ try {
     $env:GOOS = 'windows'
     $env:GOARCH = 'amd64'
     if ($Offline) { $env:GOPROXY = 'off'; $env:GOSUMDB = 'off' }
-    $env:GOFLAGS = ''
-    Run $go @('mod','tidy')
-    Run $go @('mod','download')
-    Run $go @('mod','verify')
-    $env:GOFLAGS = '-mod=readonly'
+    # Older tags predate go.sum; retain the historical build path explicitly.
+    # Current references must compile against their committed dependency metadata.
+    if (Test-Path -LiteralPath 'go.sum' -PathType Leaf) {
+     if (!$Offline) { Run $go @('mod','tidy','-diff') }
+     $modHash = (Get-FileHash -LiteralPath 'go.mod' -Algorithm SHA256).Hash
+     $sumHash = (Get-FileHash -LiteralPath 'go.sum' -Algorithm SHA256).Hash
+     Run $go @('mod','download')
+     Run $go @('mod','verify')
+     if ((Get-FileHash -LiteralPath 'go.mod' -Algorithm SHA256).Hash -ne $modHash -or
+         (Get-FileHash -LiteralPath 'go.sum' -Algorithm SHA256).Hash -ne $sumHash) {
+      throw 'Los metadatos de dependencias de la referencia no estan completos'
+     }
+    } else {
+     Write-Warning 'Referencia historica sin go.sum: resolucion de dependencias no reproducible'
+     $env:GOFLAGS = ''
+     Run $go @('mod','tidy')
+     Run $go @('mod','download')
+     Run $go @('mod','verify')
+     $env:GOFLAGS = '-mod=readonly'
+    }
     Run $go @('test','./...')
     $line = Get-Content main_windows.go | Where-Object { $_ -match 'var appVersion = "v(\d+\.\d+\.\d+)' } | Select-Object -First 1
     if (!$line -or $line -notmatch 'var appVersion = "v(\d+\.\d+\.\d+)') { throw 'Version de aplicacion no identificada' }

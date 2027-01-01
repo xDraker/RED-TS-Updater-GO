@@ -13,3 +13,5 @@ La compilacion incluye icono, recursos de version, pruebas unitarias y pruebas d
 ### Menú inicial
 
 Al ejecutar `Compilar.cmd` sin argumentos, elige 1 (completa, predeterminada), 2 (rápida, omite pruebas del EXE), 3 (sin conexión, con opción de omitir pruebas del EXE) o 0 (salir). Los argumentos explícitos omiten el menú. El modo offline requiere una referencia y dependencias previamente descargadas.
+
+Las referencias actuales usan el archivo `go.sum` de Git y se rechazan cambios en los metadatos durante la descarga de módulos. Una referencia histórica sin `go.sum` conserva el procedimiento anterior y muestra una advertencia de que la resolución no es reproducible. El modo sin conexión requiere que los módulos y herramientas exactos estén en la caché.
