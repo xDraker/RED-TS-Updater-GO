@@ -81,7 +81,7 @@ func pickerWnd(h,m,w,l uintptr)uintptr{
    state:=uintptr(0);if w&0xffff==3{state=1};for _,v:=range pickerChecks{send.Call(v,0xF1,state,0)};return 0
   }
  case 0x10: user.NewProc("DestroyWindow").Call(h);return 0
- case 2: destroyLayoutFont(&pickerLayoutState);pickerWindow=0;pickerChecks=nil;pickerTitle=0;pickerAll=0;pickerNone=0;pickerAccept=0;pickerCancel=0;enable.Call(window,1);user.NewProc("SetForegroundWindow").Call(window);return 0
+ case 2: destroyLayoutFont(&pickerLayoutState);pickerWindow=0;pickerChecks=nil;pickerTitle=0;pickerAll=0;pickerNone=0;pickerAccept=0;pickerCancel=0;enable.Call(window,1);user.NewProc("SetForegroundWindow").Call(window);if canFocus(pickerOrigin){focusControl(pickerOrigin,false)}else{focusControl(poSelectButton,false)};pickerOrigin=0;return 0
  }
  v,_,_:=user.NewProc("DefWindowProcW").Call(h,m,w,l);return v
 }
@@ -113,7 +113,7 @@ func showPOPicker(){
  }
  pickerAccept=add("BUTTON","Aceptar",0x10001,350,80+rows*32,140,28,1)
  pickerCancel=add("BUTTON","Cancelar",0x10000,500,80+rows*32,140,28,2)
- enable.Call(window,0);relayoutPicker();user.NewProc("ShowWindow").Call(pickerWindow,5)
+ pickerOrigin=getFocus();enable.Call(window,0);relayoutPicker();user.NewProc("ShowWindow").Call(pickerWindow,5);if len(pickerChecks)>0{focusControl(pickerChecks[0],true)}else{focusControl(pickerAll,true)}
 }
 func selectedPOChoices()map[string]bool{m:=map[string]bool{};for i,c:=range poChoices{v,_,_:=send.Call(poList,0x187,uintptr(i),0);if v==1{m[c.Name]=true}};return m}
 func selectorBusy(on bool){busy=on;v:=uintptr(1);stop:=uintptr(0);if on{v=0;stop=1};for _,h:=range []uintptr{poSelectButton,poRefreshButton,poAllButton,poList,auto8Check,include8Check,zipButton,poRosterEdit}{enable.Call(h,v)};for _,group:=range [][]uintptr{buttons[:],tabs[:],fields[:],outputButtons[:],poChecks[:]}{for _,h:=range group{enable.Call(h,v)}};enable.Call(stopButton,stop)}
@@ -232,6 +232,7 @@ func pick(i int) string {
  return chosen
 }
 func control(class, label string, style uint32, x, y, w, h, id int) uintptr {
+ if class=="BUTTON"||class=="EDIT"||class=="LISTBOX"{style|=0x10000}
 	v, _, _ := create.Call(0, ptr(class), ptr(label), uintptr(style|0x50000000), uintptr(x), uintptr(y), uintptr(w), uintptr(h), window, uintptr(id), 0, 0)
 	font, _, _ := syscall.NewLazyDLL("gdi32.dll").NewProc("GetStockObject").Call(17)
 	send.Call(v, 0x30, font, 1)
@@ -264,7 +265,7 @@ func wnd(h, m, w, l uintptr) uintptr {
  if id==305||id==306{poProducts[id-305]=!poProducts[id-305];updateOutput();return 0}
  if id==304{zipEnabled=!zipEnabled;updateOutput();return 0}
  if id>=301&&id<=303&&mode!=0{outputMode=id-301;updateOutput();return 0}
-        if id>=201 && id<=204 {switchMode(id-201);return 0}
+        if id>=201 && id<=204 {switchMode(id-201);focusControl(tabs[id-201],false);return 0}
 		if id >= 101 && id <= 103 {
 			i := id - 101
 			if p := pick(i); p != "" {
@@ -424,12 +425,14 @@ func main() {
  user.NewProc("SetWindowPos").Call(poAllButton,0,0,0,0,0,0x13)
 	switchMode(0)
 	user.NewProc("ShowWindow").Call(window, 5)
+ focusControl(tabs[mode],false)
 	var m winmsg
 	for {
 		r, _, _ := user.NewProc("GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
 			break
 		}
+		if handleKeyboard(m){continue}
 		user.NewProc("TranslateMessage").Call(uintptr(unsafe.Pointer(&m)))
 		user.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&m)))
 	}

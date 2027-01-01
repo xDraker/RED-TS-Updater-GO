@@ -24,6 +24,7 @@ type layoutWindowState struct {
 	dpi, offset, maxOffset, page, fontDPI int
 	font                                  uintptr
 	layingOut                             bool
+	plan                                  layoutPlan
 }
 
 var mainLayoutState, pickerLayoutState layoutWindowState
@@ -174,6 +175,7 @@ func refreshLayoutFont(state *layoutWindowState, handles map[string]uintptr) {
 	}
 }
 func placeLayoutWindow(h uintptr, state *layoutWindowState, plan layoutPlan, handles map[string]uintptr, clientHeight int) {
+	state.plan = plan
 	content := layoutScale(plan.Height, state.dpi)
 	state.maxOffset = maxLayout(0, content-clientHeight)
 	state.page = maxLayout(1, clientHeight)
@@ -280,10 +282,7 @@ func relayoutPicker() {
 		return
 	}
 	state.dpi = windowDPI(pickerWindow)
-	handles := map[string]uintptr{"title": pickerTitle, "all": pickerAll, "none": pickerNone, "accept": pickerAccept, "cancel": pickerCancel}
-	for i, h := range pickerChecks {
-		handles["choice"+strconv.Itoa(i)] = h
-	}
+	handles := pickerLayoutHandles()
 	refreshLayoutFont(state, handles)
 	plan := poPickerLayout(layoutUnscale(int(r.Right), state.dpi), layoutUnscale(int(r.Bottom), state.dpi), len(pickerChecks))
 	placeLayoutWindow(pickerWindow, state, plan, handles, int(r.Bottom))
