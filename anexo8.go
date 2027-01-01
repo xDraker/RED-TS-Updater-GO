@@ -201,14 +201,7 @@ func writeDepartureSheets(f *excelize.File,all []Departure,m AnnexMeta,convert,s
  _,e=f.NewSheet(prefix+"Capacidades");ck(e);put(prefix+"Capacidades",3,1,"Tipo Bus");put(prefix+"Capacidades",4,1,"Capacidad");ck(f.SetCellStyle(prefix+"Capacidades","C1","D1",head));ck(f.SetColWidth(prefix+"Capacidades","C","D",18));for i,c:=range m.Capacities{put(prefix+"Capacidades",3,i+2,c[0]);n,e:=strconv.Atoi(c[1]);if e!=nil{return e};put(prefix+"Capacidades",4,i+2,n);ck(f.SetCellStyle(prefix+"Capacidades",fmt.Sprintf("C%d",i+2),fmt.Sprintf("D%d",i+2),body))}
  groups:=map[string][]Departure{};var keys []string
  for _,d:=range all{if _,ok:=groups[d[1]];!ok{keys=append(keys,d[1])};groups[d[1]]=append(groups[d[1]],d)}
- for _,key:=range keys{if e:=checkStop();e!=nil{return e};rows:=groups[key];users:=map[string]string{};for _,d:=range rows{putUserCode(users,d[2])};s:="";if len(users)==1{for _,v:=range users{s=v}};if s==""{s="TS_"+key};s=prefix+s;if idx,_:=f.GetSheetIndex(s);idx>=0{s=prefix+"TS_"+key};if log!=nil{log("Generando "+s)};_,e=f.NewSheet(s);if e!=nil{return e};for i,v:=range []string{rows[0][0],key,func()string{if len(users)==1{for _,v:=range users{return v}};return ""}(),m.Year,m.From+" al "+m.To}{put(s,1,i+1,[]string{"UNIDAD DE NEGOCIO","CÓDIGO TS","CÓDIGO USUARIO","AÑO","VIGENCIA"}[i]);put(s,4,i+1,v)}
- ck(f.SetCellStyle(s,"D5","F5",green));ck(f.MergeCell(s,"D5","F5"));put(s,1,6,"Hora de Salida");put(s,1,7,"Dia Tipo");put(s,1,8,"Servicio");put(s,1,9,"No Salida")
- var blocks [12][]Departure;max:=0
- for _,d:=range rows{b:=slot(d);blocks[b]=append(blocks[b],d);if len(blocks[b])>max{max=len(blocks[b])}}
- for b:=0;b<6;b++{c:=2+b*4;put(s,c,7,[]string{"Laboral","Sábado","Domingo y Festivos"}[b/2]);put(s,c,8,[]string{"Diurno","Nocturno"}[b%2]);for r:=7;r<=8;r++{a,_:=excelize.CoordinatesToCellName(c,r);z,_:=excelize.CoordinatesToCellName(c+3,r);ck(f.MergeCell(s,a,z))};for j,v:=range []string{"IDA","TB","RET","TB"}{put(s,c+j,9,v)}}
- ck(f.SetCellStyle(s,"A7","Y9",head));ck(f.SetColWidth(s,"A","A",23));ck(f.SetColWidth(s,"B","Y",13))
- for i:=0;i<max;i++{if e:=checkStop();e!=nil{return e};put(s,1,i+10,i+1);for b:=0;b<12;b++{c:=2+b*2;a,_:=excelize.CoordinatesToCellName(c,i+10);z,_:=excelize.CoordinatesToCellName(c+1,i+10);st:=body;if b%4>=2{st=night};ck(f.SetCellStyle(s,a,z,st));if i<len(blocks[b]){d:=blocks[b][i];t,_:=time.Parse("15:04:05",d[5]);put(s,c,i+10,float64(t.Hour()*3600+t.Minute()*60+t.Second())/86400);ck(f.SetCellStyle(s,a,a,ts));put(s,c+1,i+10,d[8])}}}
- ck(f.SetPanes(s,&excelize.Panes{Freeze:true,YSplit:9,TopLeftCell:"A10",ActivePane:"bottomLeft"}))
+ for _,key:=range keys{if e:=checkStop();e!=nil{return e};rows:=groups[key];users:=map[string]string{};for _,d:=range rows{putUserCode(users,d[2])};s:="";if len(users)==1{for _,v:=range users{s=v}};if s==""{s="TS_"+key};s=prefix+s;if idx,_:=f.GetSheetIndex(s);idx>=0{s=prefix+"TS_"+key};if log!=nil{log("Generando "+s)};if e:=writeItineraryStream(f,s,rows,m,head,body,night,green,ts,users);e!=nil{return e}
  }
  return err
 }
