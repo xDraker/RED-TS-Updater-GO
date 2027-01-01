@@ -93,8 +93,14 @@ func processDepartureOutput(input,dest string,convert bool,output int,overwrite 
  return processDepartureOutputWithInputs(input,dest,convert,output,overwrite,log,nil,reference...)
 }
 func processDepartureOutputWithInputs(input,dest string,convert bool,output int,overwrite bool,log func(string),extraInputs []string,reference ...string)error{
+ return processDepartureOutputTraced(input,dest,convert,output,overwrite,log,extraInputs,nil,"",reference...)
+}
+func processDepartureOutputTraced(input,dest string,convert bool,output int,overwrite bool,log func(string),extraInputs []string,aliases map[string]traceSource,localRoot string,reference ...string)error{
  a,_:=filepath.Abs(input);b,_:=filepath.Abs(dest);if strings.EqualFold(a,b){return fmt.Errorf("salida igual al origen")}
  var all []Departure;var embedded []Departure;var meta AnnexMeta; metas:=map[string]AnnexMeta{}
+ kind:="Anexo 8 original";if convert{kind="Anexo 4 → 8"}
+ trace:=departureTrace{mode:kind,coverage:"Archivos seleccionados; no certifica el PO completo",references:traceReferenceNames(reference),sources:map[string]traceSource{}}
+ if aliases!=nil{trace.mode="Anexos 8 seleccionados (PO y archivos locales)"}
  read:=func(f *excelize.File,name string,archiveMember ...bool)error{
  defer f.Close();r,m,x,e:=readDepartures(f,convert);if e!=nil{return fmt.Errorf("%s: %w",name,e)}
  {if e:=scanUserCodes(f,func(u,t,v string){embedded=append(embedded,Departure{u,t,v})});e!=nil{return e}}
@@ -111,7 +117,11 @@ func processDepartureOutputWithInputs(input,dest string,convert bool,output int,
    for _,s:=range f.GetSheetList(){if !strings.HasPrefix(s,"U"+u+"_")||s=="U"+u+"_Capacidades"{continue};um.Year,_=f.GetCellValue(s,"D4");vig,_:=f.GetCellValue(s,"D5");p:=strings.SplitN(vig," al ",2);if len(p)==2{um.From=p[0];um.To=p[1]};break}
   }
   if len(um.Capacities)==0{return fmt.Errorf("U%s: capacidades no encontradas en %s",u,name)}
-  metas[u]=um;meta=um;log(fmt.Sprintf("U%s: %d salidas",u,len(rows)))
+  metas[u]=um;meta=um
+  root,member:=traceFilename(input),"";if len(archiveMember)>0&&archiveMember[0]{member=name}
+  if aliases!=nil{if alias,ok:=aliases[name];ok{root,member=alias.archive,alias.member}else if strings.HasPrefix(name,"local/"){parts:=strings.SplitN(name,"/",3);if len(parts)==3{root,member=traceFilename(localRoot),parts[2]}}}
+  trace.sources[u]=newTraceSource(u,root,member,kind,um,len(rows),x)
+  log(fmt.Sprintf("U%s: %d salidas",u,len(rows)))
  }
  all=append(all,r...);log(fmt.Sprintf("%s: %d salidas, %d FS excluidos | %s",name,len(r),x,m.validityNotice));return nil
 }
@@ -124,11 +134,14 @@ func processDepartureOutputWithInputs(input,dest string,convert bool,output int,
   });e!=nil{return e}
  }else{f,e:=excelize.OpenFile(input);if e!=nil{return e};if e=read(f,input);e!=nil{return e}}
  if len(all)==0{return fmt.Errorf("sin anexos válidos")}
- if e:=validateUserCodes(all,embedded,reference,recoverOfficialUsers,log);e!=nil{return e}
+ recovered:=traceRecovered(all);if e:=validateUserCodes(all,embedded,reference,recoverOfficialUsers,log);e!=nil{return e};trace.setRecovered(recovered)
  sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})
- return saveDepartureOutputs(all,meta,metas,dest,true,output,overwrite,log,append(append([]string{input},reference...),extraInputs...)...)
+ return saveDepartureOutputsWithTrace(all,meta,metas,dest,true,output,overwrite,log,&trace,append(append([]string{input},reference...),extraInputs...)...)
 }
 func saveDepartureOutputs(all []Departure,meta AnnexMeta,metas map[string]AnnexMeta,dest string,convert bool,output int,overwrite bool,log func(string),inputs ...string)error{
+ return saveDepartureOutputsWithTrace(all,meta,metas,dest,convert,output,overwrite,log,nil,inputs...)
+}
+func saveDepartureOutputsWithTrace(all []Departure,meta AnnexMeta,metas map[string]AnnexMeta,dest string,convert bool,output int,overwrite bool,log func(string),trace *departureTrace,inputs ...string)error{
  type job struct{path string;rows []Departure;meta AnnexMeta;multi bool}
  var jobs []job
  if output!=1{jobs=append(jobs,job{dest,all,meta,convert&&len(metas)>1})}
@@ -149,7 +162,9 @@ func saveDepartureOutputs(all []Departure,meta AnnexMeta,metas map[string]AnnexM
   name,e:=stageExport(j.path,func(p string)error{
    f:=excelize.NewFile();defer f.Close()
    if j.multi{if e:=writeMulti(f,j.rows,metas,log);e!=nil{return e}}else{if e:=writeDepartures(f,j.rows,j.meta,convert);e!=nil{return e}}
-   return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateDepartureWorkbook(reopened,j.rows,j.meta,metas,convert,j.multi)})
+   var report [][]string
+   if trace!=nil{scope:="Consolidado";if j.path!=dest||output==1{scope="Por unidad"};report=departureTraceRows(*trace,j.rows,scope);if e:=writeDepartureTrace(f,report);e!=nil{return e}}
+   return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateDepartureWorkbook(reopened,j.rows,j.meta,metas,convert,j.multi,report)})
   })
   if e!=nil{return fmt.Errorf("%s: %w",j.path,e)}
   staged[i].stage=name

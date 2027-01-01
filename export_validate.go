@@ -49,7 +49,7 @@ func sameClock(a, b string) bool {
 	return e == nil && x == y
 }
 
-func validateAnexo1(f *excelize.File, sheet string, want []Row, sources []Source, changes []Change, withChanges bool) error {
+func validateAnexo1(f *excelize.File, sheet string, want []Row, sources []Source, changes []Change, withChanges bool, traces ...map[string]string) error {
 	if len(f.GetSheetList()) == 0 || f.GetSheetList()[0] != sheet {
 		return fmt.Errorf("falta hoja principal %q", sheet)
 	}
@@ -80,13 +80,18 @@ func validateAnexo1(f *excelize.File, sheet string, want []Row, sources []Source
 			return fmt.Errorf("falta origen %d en el control", i+1)
 		}
 		have := ctl[i+18]
-		want := []string{src.Unit, src.From, src.To, strconv.Itoa(src.Count), src.File}
+		want := []string{src.Unit, src.From, src.To, strconv.Itoa(src.Count), src.File, src.validityNotice}
 		for j, v := range want {
 			// Legacy ZIP names can contain non-UTF-8 bytes. Excel XML
 			// already serializes those bytes as replacement runes.
 			if val(have, j) != strings.TrimSpace(string([]rune(v))) {
 				return fmt.Errorf("origen %d del control columna %d no coincide", i+1, j+1)
 			}
+		}
+	}
+	if len(traces) > 0 {
+		if e := validateAnexo1Trace(f, traces[0]); e != nil {
+			return e
 		}
 	}
 	idx, e := f.GetSheetIndex("Cambios")
@@ -349,7 +354,7 @@ func validateItinerary(f *excelize.File, sheet string, rows []Departure, meta An
 	return nil
 }
 
-func validateDepartureWorkbook(f *excelize.File, want []Departure, meta AnnexMeta, metas map[string]AnnexMeta, converted, multi bool) error {
+func validateDepartureWorkbook(f *excelize.File, want []Departure, meta AnnexMeta, metas map[string]AnnexMeta, converted, multi bool, reports ...[][]string) error {
 	if e := validateSummary(f, want, meta, converted && !multi); e != nil {
 		return e
 	}
@@ -369,11 +374,26 @@ func validateDepartureWorkbook(f *excelize.File, want []Departure, meta AnnexMet
 		}
 	}
 	seenInjection := false
+	seenTrace := false
+	var report [][]string
+	if len(reports) > 0 {
+		report = reports[0]
+	}
 	for _, s := range f.GetSheetList() {
 		if e := checkStop(); e != nil {
 			return e
 		}
 		if s == "Salidas" {
+			continue
+		}
+		if s == departureTraceSheet {
+			if report == nil {
+				return fmt.Errorf("Control itinerarios inesperado")
+			}
+			if e := validateDepartureTrace(f, report); e != nil {
+				return e
+			}
+			seenTrace = true
 			continue
 		}
 		if s == injectionSheet {
@@ -418,7 +438,7 @@ func validateDepartureWorkbook(f *excelize.File, want []Departure, meta AnnexMet
 			break
 		}
 	}
-	if seenInjection != hasPoints || len(expectedCaps) != 0 || len(expected) != 0 {
+	if seenTrace != (report != nil) || seenInjection != hasPoints || len(expectedCaps) != 0 || len(expected) != 0 {
 		return fmt.Errorf("faltan hojas de itinerarios, capacidades o inyectados")
 	}
 	return nil

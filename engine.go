@@ -444,8 +444,10 @@ func process(base, archive, dest string, log func(string), replace ...bool) erro
 	if e = writeOutput(f, s, old, rows, sources, changes); e != nil {
 		return e
 	}
+ trace:=traceAnexo1Cells(anexo1Trace{origin:traceFilename(archive),base:traceFilename(base),coverage:"Actualización de las unidades presentes; no certifica el PO completo"},old,rows,sources)
+ if e=annotateAnexo1(f,trace);e!=nil{return e}
  overwrite:=len(replace)==0||replace[0]
- if e=writeExport(dest,overwrite,func(p string)error{return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateAnexo1(reopened,s,rows,sources,changes,true)})},base,archive);e!=nil{return e}
+ if e=writeExport(dest,overwrite,func(p string)error{return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateAnexo1(reopened,s,rows,sources,changes,true,trace)})},base,archive);e!=nil{return e}
 	log(fmt.Sprintf("Registros anteriores: %d | Actualizados: %d | Diferencias: %d", len(old), len(rows), len(changes)))
 	return nil
 }
