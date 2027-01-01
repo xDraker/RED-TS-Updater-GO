@@ -395,30 +395,26 @@ func process(base, archive, dest string, log func(string), replace ...bool) erro
 	if e != nil {
 		return e
 	}
-	z, e := zip.OpenReader(archive)
-	if e != nil {
-		return e
-	}
-	defer z.Close()
 	var rows []Row
 	var sources []Source
 	units := map[string]bool{}
-	for _, entry := range z.File {
- if e:=checkStop();e!=nil{return e}
-		ext := strings.ToLower(filepath.Ext(entry.Name))
-		if ext != ".xlsx" && ext != ".xlsm" {
-			continue
-		}
-		rr, src, e := readAnnex(entry)
+	e = walkManualExcelZIP(archive, func(entry *zip.File, name string) error {
+		rr, src, e := readAnnex(entry, name)
 		if e != nil {
-			return fmt.Errorf("%s: %w", entry.Name, e)
+			return fmt.Errorf("%s: %w", name, e)
 		}
-		for _, r := range rr {
-			units[poNumber(r[0])] = true
+		if units[src.Unit] {
+			return fmt.Errorf("U%s: Anexo 1 duplicado en %s", src.Unit, name)
 		}
+		units[src.Unit] = true
+		src.File = name
 		rows = append(rows, rr...)
 		sources = append(sources, src)
 		log(fmt.Sprintf("%s: %d registros", src.File, src.Count))
+		return nil
+	})
+	if e != nil {
+		return e
 	}
 	if len(sources) == 0 {
 		return fmt.Errorf("ZIP sin anexos Excel")
