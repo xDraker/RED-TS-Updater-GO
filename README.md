@@ -151,6 +151,21 @@ RED-TS-Updater-GO/
 └── README.md         # Documentación
 ```
 
+## Rendimiento de itinerarios
+
+Las hojas por servicio se escriben fila por fila con el modo streaming de Excelize. Conservan títulos, valores, colores, bordes, celdas vacías estilizadas, combinaciones, anchos e inmovilización. La validación posterior a la escritura sigue siendo obligatoria.
+
+Medición comparativa Linux (Go 1.23.2, misma máquina y caso sintético de 100.000 salidas, 10 unidades y 261 hojas): antes 1.247.452 KiB de RSS máximo y 9,77 s; después 373.128 KiB y 3,54 s. Es una reducción del 70,1 % de memoria máxima y del 63,7 % de tiempo en ese caso, no una garantía para cualquier PO o equipo. Se excluyó la compilación de ambas mediciones.
+
+Para reproducir el escenario, compila las pruebas de cada revisión y ejecuta el mismo caso en Linux, por separado:
+
+```sh
+go test -mod=readonly -c -o /tmp/redts-itinerarios.test .
+/usr/bin/time -v /tmp/redts-itinerarios.test -test.run '^TestMultiUnit100k$' -test.count=1
+```
+
+El archivo generado por la prueba es temporal. La comprobación visual y el consumo real en Windows corporativo siguen pendientes.
+
 ## Integración continua
 
 El [Pull Request #1](https://github.com/xDraker/RED-TS-Updater-GO/pull/1) incorpora el workflow de GitHub Actions para verificar dependencias, ejecutar pruebas y compilar el EXE Windows x64. La primera compilación corregida fue exitosa.
