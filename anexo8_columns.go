@@ -92,6 +92,13 @@ func findAnnex8Table(f *excelize.File) (annex8Table, error) {
 		if sheet == injectionSheet {
 			continue
 		}
+		visible, err := f.GetSheetVisible(sheet)
+		if err != nil {
+			return found, err
+		}
+		if !visible {
+			continue
+		}
 		rows, err := f.Rows(sheet)
 		if err != nil {
 			return found, err

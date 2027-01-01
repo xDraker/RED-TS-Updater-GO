@@ -169,15 +169,18 @@ func processPOInput(input poInput,reference,dest,dir string,output int,overwrite
 	metas:=map[string]AnnexMeta{};seen:=map[string]bool{}
 	budget:=poMaxBytes
 	matched:=map[string]bool{}
+	declared:=map[string]bool{};for _,u:=range input.expected{declared[u]=true}
 	e:=poWalk(archive,"",dir,0,&budget,func(entry *zip.File,name string)error{
 		u,a:=poUnit(name),poAnnex(name)
-		if len(selection)>0 && (a==4||a==8) {if !selection[0][name]{return nil};matched[name]=true}
+		if len(selection)>0 && (a==4||a==8) {if !selection[0][name]{return nil}}
+		if a==4||a==8 {var err error;u,err=annexOnePathUnit(name);if err!=nil{return err}}
 		if filter4 && u!="" && poExpected(u)!=4{return nil}
 		if filter4 && a==8{return nil}
 		if u!=""{seen[u]=true}
 		if a!=1&&a!=3&&a!=4&&a!=8{return nil}
 		if (a==4||a==8)&&u==""{return fmt.Errorf("no se pudo identificar unidad de %s",name)}
 		if a!=1&&a!=3&&a!=poExpected(u){log("Omitido (anexo no aplicable): "+name);return nil}
+		if len(selection)>0&&(a==4||a==8)&&len(declared)>0&&!declared[u]{return fmt.Errorf("selección fuera de la nómina esperada: U%s (%s)",u,name)}
 		if entry.UncompressedSize64>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
 		rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return fmt.Errorf("%s: %w",name,e)};defer f.Close()
 		if e=scanUserCodes(f,func(u,t,v string){if a==3{parameters=append(parameters,Departure{u,t,v})}else{embedded=append(embedded,Departure{u,t,v})}});e!=nil{return fmt.Errorf("%s: %w",name,e)}
@@ -187,12 +190,13 @@ func processPOInput(input poInput,reference,dest,dir string,output int,overwrite
 		for i:=range r{if poNumber(r[i][0])!=u{return fmt.Errorf("%s: unidad de fila %q no coincide con U%s",name,r[i][0],u)};r[i][0]=u}
 		if len(m.Capacities)==0{return fmt.Errorf("U%s: capacidades no encontradas en %s",u,name)}
 		m.Unit=u;metas[u]=m;meta=m;all=append(all,r...)
-		log(fmt.Sprintf("U%s | Anexo %d | %d salidas | %d FS excluidos | %s",u,a,len(r),x,name))
+		if len(selection)>0{matched[name]=true}
+		log(fmt.Sprintf("U%s | Anexo %d | %d salidas | %d FS excluidos | %s | %s",u,a,len(r),x,name,m.validityNotice))
 		return nil
 	},input.observeDeclaredUnit(seen));if e!=nil{return e}
 	present:=map[string]bool{}
 	for u:=range metas{present[u]=true}
-	if len(selection)>0 {for name,wanted:=range selection[0]{if wanted&&!matched[name]{return fmt.Errorf("anexo seleccionado ausente: %s",name)}}}
+	if len(selection)>0 {for name,wanted:=range selection[0]{if wanted&&!matched[name]{return fmt.Errorf("anexo seleccionado ausente o incompatible: %s",name)}}}
 	if len(selection)==0 {if e:=checkPOCoverage(input.expected,seen,present,poExpected,func(u string)bool{return !filter4||poExpected(u)==4});e!=nil{return e}} else {log("Selección parcial explícita; no se certifica cobertura del PO completo.")}
 	if len(all)==0{return fmt.Errorf("PO Consolidado sin anexos compatibles")}
 	if len(selection)==0 && len(input.expected)>0{log("Cobertura de anexos de salidas verificada contra la nómina esperada.")}

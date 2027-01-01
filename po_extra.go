@@ -28,7 +28,7 @@ func processPO1Input(input poInput,dest,dir string,overwrite bool,log func(strin
  u=src.Unit
  if found[u]{return fmt.Errorf("Anexo 1 duplicado U%s",u)}
  for _,r:=range rr{if poNumber(r[0])!=u{return fmt.Errorf("unidad de fila incompatible: %s",name)}}
- found[u]=true;src.Unit=u;src.File=name;sources=append(sources,src);rows=append(rows,rr...);log(fmt.Sprintf("U%s: %d registros",u,len(rr)));return nil
+ found[u]=true;src.Unit=u;src.File=name;sources=append(sources,src);rows=append(rows,rr...);log(fmt.Sprintf("U%s: %d registros | %s",u,len(rr),src.validityNotice));return nil
  },input.observeDeclaredUnit(seen));if e!=nil{return e}
  if e:=checkPOCoverage(input.expected,seen,found,func(string)int{return 1},func(string)bool{return true});e!=nil{return e}
  if len(rows)==0{return fmt.Errorf("sin Anexos 1")}
