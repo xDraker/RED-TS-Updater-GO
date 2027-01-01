@@ -13,7 +13,8 @@ func listPOChoices(archive, dir string) ([]poChoice,error) {
  seen:=map[string]bool{}
  budget:=poMaxBytes
  err:=poWalk(archive,"",dir,0,&budget,func(_ *zip.File,name string)error{
-  u,a:=poUnit(name),poAnnex(name)
+  a:=poAnnex(name);if a!=4&&a!=8{return nil}
+  u,e:=annexOnePathUnit(name);if e!=nil{return e}
   if u=="" || a!=poExpected(u) {return nil}
   if seen[name] {return fmt.Errorf("miembro duplicado: %s",name)}
   seen[name]=true

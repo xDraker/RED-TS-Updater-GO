@@ -20,6 +20,7 @@ type Change struct {
 type Source struct {
 	Unit, From, To, File string
 	Count                int
+	validityNotice       string
 }
 
 func (r Row) key() string      { return strings.Join(r[:5], "\x1f") }
@@ -252,6 +253,10 @@ func readAnnex(z *zip.File, fullName ...string) ([]Row, Source, error) {
 	}
 	src.From, _ = cell(f, info, 4, 4, false)
 	src.To, _ = cell(f, info, 4, 5, false)
+	src.validityNotice, e = publishedValidity(f, info)
+	if e != nil {
+		return nil, src, e
+	}
 	var table string
 	var rows [][]string
 	var columns [7]int
@@ -410,7 +415,7 @@ func process(base, archive, dest string, log func(string), replace ...bool) erro
 		src.File = name
 		rows = append(rows, rr...)
 		sources = append(sources, src)
-		log(fmt.Sprintf("%s: %d registros", src.File, src.Count))
+		log(fmt.Sprintf("%s: %d registros | %s", src.File, src.Count, src.validityNotice))
 		return nil
 	})
 	if e != nil {
