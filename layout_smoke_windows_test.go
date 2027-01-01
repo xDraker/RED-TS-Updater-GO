@@ -70,7 +70,7 @@ func TestPortableLayout(t *testing.T) {
 	})
 	user.NewProc("SendMessageW").Call(root, 0x0115, 6, 0) // top
 	visible := map[uintptr]bool{}
-	required := []uintptr{201, 202, 203, 204, 401, 403, 309, 301, 302, 303, 304, 305, 306, 104, 105}
+	required := []uintptr{201, 202, 203, 204, 401, 403, 309, 301, 302, 303, 304, 305, 306, 104, 105, 501}
 	check := func() {
 		client := layoutClientBounds(root)
 		for _, id := range required {

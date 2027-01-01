@@ -233,7 +233,7 @@ func scrollLayoutWindow(h, w uintptr, state *layoutWindowState, wheel bool, layo
 	return true
 }
 func mainLayoutHandles() map[string]uintptr {
-	handles := map[string]uintptr{"rosterLabel": poRosterLabel, "roster": poRosterEdit, "zip": zipButton, "auto8": auto8Check, "include8": include8Check, "select": poSelectButton, "refresh": poRefreshButton, "process": buttons[3], "stop": stopButton, "logLabel": logLabel, "log": logBox, "poAll": poAllButton, "poList": poList}
+	handles := map[string]uintptr{"rosterLabel": poRosterLabel, "roster": poRosterEdit, "zip": zipButton, "auto8": auto8Check, "include8": include8Check, "select": poSelectButton, "refresh": poRefreshButton, "process": buttons[3], "stop": stopButton, "status": feedbackStatus, "progress": feedbackProgress, "logLabel": logLabel, "log": logBox, "poAll": poAllButton, "poList": poList}
 	for i, h := range tabs {
 		handles["tab"+strconv.Itoa(i)] = h
 	}

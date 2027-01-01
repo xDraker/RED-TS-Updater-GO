@@ -32,7 +32,7 @@ Las nuevas publicaciones ofrecen `RED-TS-Updater.exe` y `RED-TS-Updater.zip` con
 
 ## Características
 
-- Cancelación controlada mediante el botón DETENER PROCESO; los archivos ya guardados se conservan.
+- Cancelación controlada mediante el botón DETENER PROCESO; los archivos ya guardados se conservan. El estado diferencia consulta, procesamiento, detención solicitada, cancelación, error y éxito. El indicador de actividad es indeterminado: no representa un porcentaje de avance. Se conserva el registro al finalizar.
 
 - Ventana y selector DTPM adaptables al área útil del monitor; los controles se reorganizan al reducir el ancho. El desplazamiento vertical conserva el acceso a las acciones y el registro, sin reducir el tamaño de la letra. Escalado DPI de Windows al cambiar de monitor.
 
