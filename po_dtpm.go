@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xuri/excelize/v2"
 )
 
 const poPage = "https://www.dtpm.cl/index.php/programa-de-operacion"
@@ -69,7 +68,8 @@ func discoverPO(ctx context.Context,client *http.Client,log func(string))(string
 		log("Consultando "+page)
 		resp,e:=poGet(ctx,client,page);if e!=nil{last=e;continue}
 		data,e:=io.ReadAll(io.LimitReader(resp.Body,8<<20));resp.Body.Close()
-		if e!=nil{last=e;continue}
+		if e!=nil{if stop:=ctx.Err();stop!=nil{return "",stop};last=e;continue}
+		if stop:=ctx.Err();stop!=nil{return "",stop}
 		link,e:=findPOZip(resp.Request.URL.String(),string(data));if e==nil{return link,nil};last=e
 	}
 	return "",fmt.Errorf("no se pudo localizar el PO Consolidado: %w",last)
@@ -79,7 +79,8 @@ func poCopy(dst io.Writer,src io.Reader,limit int64,log func(string))error{
 	for{
 		if e:=checkStop();e!=nil{return e}
 		n,e:=src.Read(buf)
-		if n>0{total+=int64(n);if total>limit{return fmt.Errorf("ZIP supera límite de tamaño")};if _,w:=dst.Write(buf[:n]);w!=nil{return w};if log!=nil&&total>=next{log(fmt.Sprintf("Descargados %d MiB",total>>20));next=total+(32<<20)}}
+        if stop:=checkStop();stop!=nil{return stop}
+		if n>0{total+=int64(n);if total>limit{return fmt.Errorf("ZIP supera límite de tamaño")};written,w:=dst.Write(buf[:n]);if w!=nil{return w};if written!=n{return io.ErrShortWrite};if stop:=checkStop();stop!=nil{return stop};if log!=nil&&total>=next{log(fmt.Sprintf("Descargados %d MiB",total>>20));next=total+(32<<20)}}
 		if e==io.EOF{return nil};if e!=nil{return e}
 	}
 }
@@ -89,17 +90,24 @@ func poDownload(source, dir string, log func(string)) (string, error) {
 }
 
 func downloadPO(source,dir string,log func(string))(string,string,error){
-	ctx,cancel:=context.WithCancel(context.Background());defer cancel()
-	go func(){t:=time.NewTicker(150*time.Millisecond);defer t.Stop();for{select{case <-ctx.Done():return;case <-t.C:if checkStop()!=nil{cancel();return}}}}()
-	client:=poClient()
-	if source==""||source==poPage||source==poAlternatePage{var e error;source,e=discoverPO(ctx,client,log);if e!=nil{return "","",e}}
-	u,e:=url.Parse(source);if e!=nil||!poOfficial(u)||!strings.EqualFold(path.Ext(u.Path),".zip"){return "","",fmt.Errorf("URL de ZIP oficial inválida")}
-	log("Descargando "+source)
-	resp,e:=poGet(ctx,client,source);if e!=nil{return "","",e};defer resp.Body.Close()
-	if resp.ContentLength>poMaxBytes{return "","",fmt.Errorf("ZIP demasiado grande")}
-	p:=filepath.Join(dir,"PO-consolidado.zip");f,e:=os.Create(p);if e!=nil{return "","",e}
-	e=poCopy(f,resp.Body,poMaxBytes,log);closeErr:=f.Close();if e!=nil{return "","",e};if closeErr!=nil{return "","",closeErr}
-	return p,resp.Request.URL.String(),nil
+ return downloadPOWithClient(source,dir,log,poClient())
+}
+func downloadPOWithClient(source,dir string,log func(string),client *http.Client)(string,string,error){
+ if e:=checkStop();e!=nil{return "","",e}
+ ctx,cancel:=context.WithCancel(stopRequested.Context());defer cancel()
+ if source==""||source==poPage||source==poAlternatePage{var e error;source,e=discoverPO(ctx,client,log);if e!=nil{return "","",e}}
+ u,e:=url.Parse(source);if e!=nil||!poOfficial(u)||!strings.EqualFold(path.Ext(u.Path),".zip"){return "","",fmt.Errorf("URL de ZIP oficial inválida")}
+ log("Descargando "+source)
+ resp,e:=poGet(ctx,client,source);if e!=nil{return "","",e};defer resp.Body.Close()
+ if resp.ContentLength>poMaxBytes{return "","",fmt.Errorf("ZIP demasiado grande")}
+ p:=filepath.Join(dir,"PO-consolidado.zip")
+ f,e:=os.CreateTemp(dir,".redts-download-*.zip");if e!=nil{return "","",e}
+ temp:=f.Name();defer os.Remove(temp)
+ e=poCopy(f,resp.Body,poMaxBytes,log);closeErr:=f.Close();if e!=nil{return "","",e};if closeErr!=nil{return "","",closeErr}
+ if e=checkStop();e!=nil{return "","",e}
+ // A canceled/failed download must not be left under the valid cache name.
+ if e=os.Rename(temp,p);e!=nil{return "","",e}
+ return p,resp.Request.URL.String(),nil
 }
 
 func poNumber(s string) string {
@@ -185,7 +193,7 @@ func processPOInput(input poInput,reference,dest,dir string,output int,overwrite
 		if a!=1&&a!=3&&a!=poExpected(u){trace.omitted=append(trace.omitted,traceSource{unit:u,archive:origin,member:name,annex:fmt.Sprintf("Anexo %d",a)});log("Omitido (anexo no aplicable): "+name);return nil}
 		if len(selection)>0&&(a==4||a==8)&&len(declared)>0&&!declared[u]{return fmt.Errorf("selección fuera de la nómina esperada: U%s (%s)",u,name)}
 		if entry.UncompressedSize64>512<<20{return fmt.Errorf("Excel demasiado grande: %s",name)}
-		rd,e:=entry.Open();if e!=nil{return e};f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return fmt.Errorf("%s: %w",name,e)};defer f.Close()
+		rd,e:=entry.Open();if e!=nil{return e};f,e:=openWorkbookReader(rd);rd.Close();if e!=nil{return fmt.Errorf("%s: %w",name,e)};defer f.Close()
 		if e=scanUserCodes(f,func(u,t,v string){if a==3{parameters=append(parameters,Departure{u,t,v})}else{embedded=append(embedded,Departure{u,t,v})}});e!=nil{return fmt.Errorf("%s: %w",name,e)}
 		if a==1||a==3{return nil}
 		if _,ok:=metas[u];ok{return fmt.Errorf("U%s: más de un anexo %d; no se puede decidir cuál usar",u,a)}

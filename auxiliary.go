@@ -27,7 +27,7 @@ type auxCell struct {
 // or a proposed transfer to another unit. Complex references must not be
 // silently shifted; the caller leaves the existing output intact on error.
 func preserveAuxiliary(f *excelize.File, s string, old, rows []Row) error {
-	rr, e := f.GetRows(s, excelize.Options{RawCellValue: true})
+	rr, e := workbookRows(f,s, excelize.Options{RawCellValue: true})
 	if e != nil {
 		return e
 	}

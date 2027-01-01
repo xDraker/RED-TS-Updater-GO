@@ -56,14 +56,14 @@ func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,err
  if e!=nil{return nil,meta,0,e}
  for _,s:=range f.GetSheetList(){
   if convert&&s!=converted.sheet||!convert&&s!=original.sheet{continue}
-  rr,e:=f.GetRows(s,excelize.Options{RawCellValue:true});if e!=nil{return nil,meta,0,e}
+  rr,e:=workbookRows(f,s,excelize.Options{RawCellValue:true});if e!=nil{return nil,meta,0,e}
   for h:=range rr {if h>24{break}
    cols:=converted.columns
    if convert&&h!=converted.row||!convert&&h!=original.row{continue}
    meta.Unit,_=f.GetCellValue(s,"D2");meta.Year,_=f.GetCellValue(s,"D3");meta.From,_=f.GetCellValue(s,"D4");meta.To,_=f.GetCellValue(s,"D5")
    meta.validityNotice,e=publishedValidity(f,s);if e!=nil{return nil,meta,0,e}
-   if convert {if caps,e:=f.GetRows("Diccionario");e==nil {for i,c:=range caps {if headerKey(val(c,1))!="tipologia"||headerKey(val(c,2))!="capacidad"{continue};for _,v:=range caps[i+1:]{n,e:=strconv.Atoi(val(v,2));if e!=nil||n<=0||val(v,1)==""{break};meta.Capacities=append(meta.Capacities,[]string{val(v,1),val(v,2)})};break}}}
-   if !convert {for _,name:=range f.GetSheetList(){if headerKey(name)!="capacidades"&&headerKey(name)!="capacidad"&&headerKey(name)!=headerKey("U"+meta.Unit+"_Capacidades"){continue};if caps,e:=f.GetRows(name);e==nil{meta.Capacities=readCapacityTable(caps);if len(meta.Capacities)>0{break}}}}
+   if convert {if caps,e:=workbookRows(f,"Diccionario");e==nil {for i,c:=range caps {if headerKey(val(c,1))!="tipologia"||headerKey(val(c,2))!="capacidad"{continue};for _,v:=range caps[i+1:]{n,e:=strconv.Atoi(val(v,2));if e!=nil||n<=0||val(v,1)==""{break};meta.Capacities=append(meta.Capacities,[]string{val(v,1),val(v,2)})};break}}}
+   if !convert {for _,name:=range f.GetSheetList(){if headerKey(name)!="capacidades"&&headerKey(name)!="capacidad"&&headerKey(name)!=headerKey("U"+meta.Unit+"_Capacidades"){continue};if caps,e:=workbookRows(f,name);e==nil{meta.Capacities=readCapacityTable(caps);if len(meta.Capacities)>0{break}}}}
    var out []Departure;excluded:=0
    var points map[int][]string
    if !convert && s=="Salidas" {points,e=readInjectionPoints(f);if e!=nil{return nil,meta,excluded,e}}
@@ -112,7 +112,7 @@ func processDepartureOutputTraced(input,dest string,convert bool,output int,over
   if _,ok:=metas[u];ok{return fmt.Errorf("unidad repetida U%s en %s; evite mezclar anexos de la misma unidad",u,name)}
   um:=m;um.Unit=u
   if convert{if len(grouped)!=1||(m.Unit!=""&&m.Unit!=u){return fmt.Errorf("unidad inconsistente: %s",name)}}else if len(grouped)>1{
-   um=AnnexMeta{Unit:u};caps,e:=f.GetRows("U"+u+"_Capacidades");if e!=nil{return fmt.Errorf("U%s: faltan capacidades en %s",u,name)}
+   um=AnnexMeta{Unit:u};caps,e:=workbookRows(f,"U"+u+"_Capacidades");if e!=nil{return fmt.Errorf("U%s: faltan capacidades en %s",u,name)}
    um.Capacities=readCapacityTable(caps)
    for _,s:=range f.GetSheetList(){if !strings.HasPrefix(s,"U"+u+"_")||s=="U"+u+"_Capacidades"{continue};um.Year,_=f.GetCellValue(s,"D4");vig,_:=f.GetCellValue(s,"D5");p:=strings.SplitN(vig," al ",2);if len(p)==2{um.From=p[0];um.To=p[1]};break}
   }
@@ -129,10 +129,10 @@ func processDepartureOutputTraced(input,dest string,convert bool,output int,over
  if strings.EqualFold(filepath.Ext(input),".zip"){
   if e:=walkManualExcelZIP(input,func(entry *zip.File,name string)error{
    rd,e:=entry.Open();if e!=nil{return fmt.Errorf("%s: %w",name,e)}
-   f,e:=excelize.OpenReader(rd);rd.Close();if e!=nil{return fmt.Errorf("%s: %w",name,e)}
+   f,e:=openWorkbookReader(rd);rd.Close();if e!=nil{return fmt.Errorf("%s: %w",name,e)}
    return read(f,name,true)
   });e!=nil{return e}
- }else{f,e:=excelize.OpenFile(input);if e!=nil{return e};if e=read(f,input);e!=nil{return e}}
+ }else{f,e:=openWorkbookFile(input);if e!=nil{return e};if e=read(f,input);e!=nil{return e}}
  if len(all)==0{return fmt.Errorf("sin anexos válidos")}
  recovered:=traceRecovered(all);if e:=validateUserCodes(all,embedded,reference,recoverOfficialUsers,log);e!=nil{return e};trace.setRecovered(recovered)
  sort.SliceStable(all,func(i,j int)bool{a,b:=all[i],all[j];for _,k:=range []int{0,1,4,3,5,8}{if a[k]!=b[k]{return a[k]<b[k]}};return false})
@@ -212,13 +212,14 @@ func scanUserCodes(f *excelize.File, add func(string, string, string)) error {
   u,_:=f.GetCellValue(s,"D1"); ts,_:=f.GetCellValue(s,"D2"); usr,_:=f.GetCellValue(s,"D3")
   a1,_:=f.GetCellValue(s,"A1"); a2,_:=f.GetCellValue(s,"A2"); a3,_:=f.GetCellValue(s,"A3")
   if strings.Contains(headerKey(a1),"unidad")&&strings.Contains(headerKey(a2),"ts")&&strings.Contains(headerKey(a3),"usuario"){add(strings.TrimSpace(u),strings.TrimSpace(ts),strings.TrimSpace(usr))}
-  rr,e:=f.GetRows(s,excelize.Options{RawCellValue:true}); if e!=nil{return e}
+  rr,e:=workbookRows(f,s,excelize.Options{RawCellValue:true}); if e!=nil{return e}
   for h,r:=range rr{
    if h>24{break}
    c:=annexColumns(r);if c[0]<0||c[1]<0||c[2]<0{continue}
    status:=-1
    for i,v:=range r{if headerKey(v)=="estadodelservicio"{status=i;break}}
    for _,v:=range rr[h+1:]{
+ if e:=checkStop();e!=nil{return e}
     if strings.EqualFold(val(v,status),"Eliminado"){continue}
     add(val(v,c[0]),val(v,c[1]),val(v,c[2]))
    }

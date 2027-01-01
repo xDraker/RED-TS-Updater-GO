@@ -167,7 +167,7 @@ func writeDepartureTrace(f *excelize.File, report [][]string) error {
 }
 
 func validateDepartureTrace(f *excelize.File, want [][]string) error {
-	rr, e := f.GetRows(departureTraceSheet, excelize.Options{RawCellValue: true})
+	rr, e := workbookRows(f,departureTraceSheet, excelize.Options{RawCellValue: true})
 	if e != nil {
 		return e
 	}

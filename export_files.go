@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -93,6 +92,9 @@ func stageExport(path string, write func(string) error) (string, error) {
 	if err = write(stage); err != nil {
 		return "", describeExportError(err)
 	}
+	if err = checkStop(); err != nil {
+		return "", err
+	}
 	f, err := os.OpenFile(stage, os.O_RDWR, 0)
 	if err != nil {
 		return "", err
@@ -102,6 +104,9 @@ func stageExport(path string, write func(string) error) (string, error) {
 		err = e
 	}
 	if err != nil {
+		return "", err
+	}
+	if err = checkStop(); err != nil {
 		return "", err
 	}
 	ok = true
@@ -160,7 +165,7 @@ func backupExport(j stagedExport) (string, error) {
 		if err != nil {
 			return err
 		}
-		_, err = io.Copy(out, in)
+		err = poCopy(out, in, actual.Size(), nil)
 		if e := out.Close(); err == nil {
 			err = e
 		}

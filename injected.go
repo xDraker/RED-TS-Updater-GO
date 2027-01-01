@@ -86,7 +86,7 @@ func readInjectionPoints(f *excelize.File) (map[int][]string, error) {
 	if e != nil || idx < 0 {
 		return nil, e
 	}
-	rows, e := f.GetRows(injectionSheet)
+	rows, e := workbookRows(f,injectionSheet)
 	if e != nil {
 		return nil, e
 	}

@@ -141,7 +141,7 @@ func annexOneHeader(rr []string) ([7]int, bool, error) {
 }
 
 func readRows(f *excelize.File, s string, start int, _ bool) ([]Row, error) {
-	rr, e := f.GetRows(s)
+	rr, e := workbookRows(f, s)
 	if e != nil {
 		return nil, e
 	}
@@ -234,7 +234,7 @@ func readAnnex(z *zip.File, fullName ...string) ([]Row, Source, error) {
 		return nil, src, e
 	}
 	defer rd.Close()
-	f, e := excelize.OpenReader(rd)
+	f, e := openWorkbookReader(rd)
 	if e != nil {
 		return nil, src, e
 	}
@@ -269,7 +269,7 @@ func readAnnex(z *zip.File, fullName ...string) ([]Row, Source, error) {
 		if !visible {
 			continue
 		}
-		rr, e := f.GetRows(s)
+		rr, e := workbookRows(f, s)
 		if e != nil {
 			return nil, src, e
 		}
@@ -307,6 +307,9 @@ func readAnnex(z *zip.File, fullName ...string) ([]Row, Source, error) {
 func index(rows []Row) (map[string]Row, error) {
 	m := map[string]Row{}
 	for _, r := range rows {
+		if e := checkStop(); e != nil {
+			return nil, e
+		}
 		if _, ok := m[r.key()]; ok {
 			return nil, fmt.Errorf("clave duplicada: %v", r[:5])
 		}
@@ -330,6 +333,9 @@ func compare(old, new []Row) ([]Change, error) {
 	og := map[string][]Row{}
 	ng := map[string][]Row{}
 	for _, r := range old {
+		if e := checkStop(); e != nil {
+			return nil, e
+		}
 		if n, ok := b[r.key()]; ok {
 			if !same(r, n) {
 				x, y := r, n
@@ -340,11 +346,17 @@ func compare(old, new []Row) ([]Change, error) {
 		}
 	}
 	for _, r := range new {
+		if e := checkStop(); e != nil {
+			return nil, e
+		}
 		if _, ok := a[r.key()]; !ok {
 			ng[r.identity()] = append(ng[r.identity()], r)
 		}
 	}
 	for k, rs := range og {
+		if e := checkStop(); e != nil {
+			return nil, e
+		}
 		ns := ng[k]
 		if len(rs) == 1 && len(ns) == 1 {
 			x, y := rs[0], ns[0]
@@ -362,6 +374,9 @@ func compare(old, new []Row) ([]Change, error) {
 		}
 	}
 	for _, rs := range ng {
+		if e := checkStop(); e != nil {
+			return nil, e
+		}
 		for _, r := range rs {
 			x := r
 			out = append(out, Change{"Registro nuevo", nil, &x})
@@ -384,13 +399,15 @@ func compare(old, new []Row) ([]Change, error) {
 	return out, nil
 }
 func process(base, archive, dest string, log func(string), replace ...bool) error {
-	if e:=protectExportInputs(dest,base,archive);e!=nil{return e}
+	if e := protectExportInputs(dest, base, archive); e != nil {
+		return e
+	}
 	a, _ := filepath.Abs(base)
 	b, _ := filepath.Abs(dest)
 	if strings.EqualFold(a, b) {
 		return fmt.Errorf("la salida no puede sobrescribir el Excel base")
 	}
-	f, e := excelize.OpenFile(base)
+	f, e := openWorkbookFile(base)
 	if e != nil {
 		return e
 	}
@@ -444,10 +461,18 @@ func process(base, archive, dest string, log func(string), replace ...bool) erro
 	if e = writeOutput(f, s, old, rows, sources, changes); e != nil {
 		return e
 	}
- trace:=traceAnexo1Cells(anexo1Trace{origin:traceFilename(archive),base:traceFilename(base),coverage:"Actualización de las unidades presentes; no certifica el PO completo"},old,rows,sources)
- if e=annotateAnexo1(f,trace);e!=nil{return e}
- overwrite:=len(replace)==0||replace[0]
- if e=writeExport(dest,overwrite,func(p string)error{return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateAnexo1(reopened,s,rows,sources,changes,true,trace)})},base,archive);e!=nil{return e}
+	trace := traceAnexo1Cells(anexo1Trace{origin: traceFilename(archive), base: traceFilename(base), coverage: "Actualización de las unidades presentes; no certifica el PO completo"}, old, rows, sources)
+	if e = annotateAnexo1(f, trace); e != nil {
+		return e
+	}
+	overwrite := len(replace) == 0 || replace[0]
+	if e = writeExport(dest, overwrite, func(p string) error {
+		return saveCheckedWorkbook(f, p, func(reopened *excelize.File) error {
+			return validateAnexo1(reopened, s, rows, sources, changes, true, trace)
+		})
+	}, base, archive); e != nil {
+		return e
+	}
 	log(fmt.Sprintf("Registros anteriores: %d | Actualizados: %d | Diferencias: %d", len(old), len(rows), len(changes)))
 	return nil
 }
