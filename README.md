@@ -85,7 +85,7 @@ En Anexo 8 y Anexo 4 → 8 se puede seleccionar un Excel o ZIP de referencia con
 
 El destino debe ser distinto de los archivos de entrada. Se recomienda utilizar un nombre nuevo durante las pruebas.
 
-El programa prepara el ZIP o Excel junto al destino antes de reemplazarlo. Si un archivo está abierto en Excel, ciérralo y vuelve a intentar. Para exportaciones de varios Excel, primero se generan todos y se intenta restaurar el conjunto anterior si falla la publicación de uno. Si no se puede completar la restauración, el error indica dónde quedó la copia anterior. Esta restauración no cubre un apagado abrupto ni garantiza recuperación si se cae la carpeta de red durante la operación; para entregas críticas de varios archivos, usa **ZIP**, que se publica como un solo archivo.
+El programa prepara el ZIP o Excel junto al destino antes de reemplazarlo. Reabre cada Excel preparado y compara los registros y horarios, el control de actualización y los cambios de Anexo 1, y las salidas, puntos de inicio, capacidades e itinerarios de Anexo 8. El ZIP se reabre y se verifica que contenga exactamente los archivos generados y sus sumas SHA-256. Ante una diferencia o una cancelación, no se publica el conjunto preparado. Si un archivo está abierto en Excel, ciérralo y vuelve a intentar. Para exportaciones de varios Excel, primero se generan todos y se intenta restaurar el conjunto anterior si falla la publicación de uno. Si no se puede completar la restauración, el error indica dónde quedó la copia anterior. Esta restauración no cubre un apagado abrupto ni garantiza recuperación si se cae la carpeta de red durante la operación; para entregas críticas de varios archivos, usa **ZIP**, que se publica como un solo archivo.
 
 ## Resultado
 
