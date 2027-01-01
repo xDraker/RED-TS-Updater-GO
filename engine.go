@@ -445,7 +445,7 @@ func process(base, archive, dest string, log func(string), replace ...bool) erro
 		return e
 	}
  overwrite:=len(replace)==0||replace[0]
- if e=writeExport(dest,overwrite,func(p string)error{return f.SaveAs(p)},base,archive);e!=nil{return e}
+ if e=writeExport(dest,overwrite,func(p string)error{return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateAnexo1(reopened,s,rows,sources,changes,true)})},base,archive);e!=nil{return e}
 	log(fmt.Sprintf("Registros anteriores: %d | Actualizados: %d | Diferencias: %d", len(old), len(rows), len(changes)))
 	return nil
 }

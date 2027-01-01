@@ -149,7 +149,7 @@ func saveDepartureOutputs(all []Departure,meta AnnexMeta,metas map[string]AnnexM
   name,e:=stageExport(j.path,func(p string)error{
    f:=excelize.NewFile();defer f.Close()
    if j.multi{if e:=writeMulti(f,j.rows,metas,log);e!=nil{return e}}else{if e:=writeDepartures(f,j.rows,j.meta,convert);e!=nil{return e}}
-   return f.SaveAs(p)
+   return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateDepartureWorkbook(reopened,j.rows,j.meta,metas,convert,j.multi)})
   })
   if e!=nil{return fmt.Errorf("%s: %w",j.path,e)}
   staged[i].stage=name

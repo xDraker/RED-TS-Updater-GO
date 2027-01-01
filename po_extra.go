@@ -43,7 +43,7 @@ func processPO1Input(input poInput,dest,dir string,overwrite bool,log func(strin
  sort.SliceStable(rows,func(i,j int)bool{a,_:=strconv.Atoi(rows[i][0]);b,_:=strconv.Atoi(rows[j][0]);if a!=b{return a<b};return rows[i].key()<rows[j].key()})
  changes,e:=compare(old,rows);if e!=nil{return e}
  if e=writeOutput(f,sheet,old,rows,sources,changes);e!=nil{return e}
- return writeExport(dest,overwrite,func(p string)error{return f.SaveAs(p)},append([]string{archive},bases...)...)
+ return writeExport(dest,overwrite,func(p string)error{return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateAnexo1(reopened,sheet,rows,sources,changes,true)})},append([]string{archive},bases...)...)
  }
  f:=excelize.NewFile();defer f.Close();s:="Horarios RED-Transantiago";if e=f.SetSheetName("Sheet1",s);e!=nil{return e}
  if e=f.SetSheetRow(s,"A2",&[]string{"Unidad de Servicio","Código Usuario Servicio","Sentido","Tipo Día","Tramo Horario","Hora Inicio Servicio","Hora Término Servicio"});e!=nil{return e}
@@ -63,15 +63,23 @@ func processPO1Input(input poInput,dest,dir string,overwrite bool,log func(strin
  if e=f.SetCellValue("Control actualización","A3","Sin Excel base: no se compararon versiones");e!=nil{return e}
  if e=f.SetCellValue("Control actualización",fmt.Sprintf("A%d",20+len(sources)),"Consolidación inicial de Anexos 1; sin comparación histórica. Horas Excel.");e!=nil{return e}
  if e=f.DeleteSheet("Cambios");e!=nil{return e}
- return writeExport(dest,overwrite,func(p string)error{return f.SaveAs(p)},append([]string{archive},bases...)...)
+ return writeExport(dest,overwrite,func(p string)error{return saveCheckedWorkbook(f,p,func(reopened *excelize.File)error{return validateAnexo1(reopened,s,rows,sources,nil,false)})},append([]string{archive},bases...)...)
 }
 func compressedOutput(dest string,overwrite bool,run func(string)error,inputs ...string)error{
  return writeExport(dest,overwrite,func(p string)error{
   dir,e:=os.MkdirTemp("","redts-output-*");if e!=nil{return e};defer os.RemoveAll(dir)
   if e=run(dir);e!=nil{return e}
   f,e:=os.OpenFile(p,os.O_WRONLY|os.O_TRUNC,0600);if e!=nil{return e}
-  z:=zip.NewWriter(f)
-  e=filepath.Walk(dir,func(path string,info os.FileInfo,e error)error{if e!=nil{return e};if info.IsDir(){return nil};if e=checkStop();e!=nil{return e};rel,e:=filepath.Rel(dir,path);if e!=nil{return e};w,e:=z.Create(filepath.ToSlash(rel));if e!=nil{return e};r,e:=os.Open(path);if e!=nil{return e};defer r.Close();return poCopy(w,r,info.Size(),nil)})
-  ce:=z.Close();fe:=f.Close();if e!=nil{return e};if ce!=nil{return ce};return fe
+  z:=zip.NewWriter(f); expected:=map[string]zipMemberDigest{}
+  e=filepath.Walk(dir,func(path string,info os.FileInfo,e error)error{
+   if e!=nil{return e};if info.IsDir(){return nil};if e=checkStop();e!=nil{return e}
+   if !info.Mode().IsRegular(){return fmt.Errorf("archivo de salida no regular: %s",path)}
+   rel,e:=filepath.Rel(dir,path);if e!=nil{return e};rel=filepath.ToSlash(rel)
+   digest,e:=fileZipDigest(path);if e!=nil{return e};expected[rel]=digest
+   w,e:=z.Create(rel);if e!=nil{return e};r,e:=os.Open(path);if e!=nil{return e};defer r.Close()
+   return poCopy(w,r,info.Size(),nil)
+  })
+  ce:=z.Close();fe:=f.Close();if e!=nil{return e};if ce!=nil{return ce};if fe!=nil{return fe}
+  return validateExportZip(p,expected)
  },inputs...)
 }
