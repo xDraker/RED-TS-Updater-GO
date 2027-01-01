@@ -63,6 +63,11 @@ var pickerChecks []uintptr
 var pickerProc = syscall.NewCallback(pickerWnd)
 func pickerWnd(h,m,w,l uintptr)uintptr{
  switch m{
+ case 0x0005: relayoutPicker();return 0
+ case 0x0024: setLayoutMinTrack(h,l,&pickerLayoutState,400,300);return 0
+ case 0x0115: if l==0&&scrollLayoutWindow(h,w,&pickerLayoutState,false,relayoutPicker){return 0}
+ case 0x020A: if scrollLayoutWindow(h,w,&pickerLayoutState,true,relayoutPicker){return 0}
+ case 0x02E0: applyLayoutDPI(h,w,l,&pickerLayoutState,relayoutPicker);return 0
  case 0x111:
   switch int(w&0xffff){
   case 1:
@@ -76,7 +81,7 @@ func pickerWnd(h,m,w,l uintptr)uintptr{
    state:=uintptr(0);if w&0xffff==3{state=1};for _,v:=range pickerChecks{send.Call(v,0xF1,state,0)};return 0
   }
  case 0x10: user.NewProc("DestroyWindow").Call(h);return 0
- case 2: pickerWindow=0;pickerChecks=nil;enable.Call(window,1);user.NewProc("SetForegroundWindow").Call(window);return 0
+ case 2: destroyLayoutFont(&pickerLayoutState);pickerWindow=0;pickerChecks=nil;pickerTitle=0;pickerAll=0;pickerNone=0;pickerAccept=0;pickerCancel=0;enable.Call(window,1);user.NewProc("SetForegroundWindow").Call(window);return 0
  }
  v,_,_:=user.NewProc("DefWindowProcW").Call(h,m,w,l);return v
 }
@@ -89,25 +94,26 @@ func showPOPicker(){
  c:=wc{Proc:pickerProc,Instance:inst,Cursor:cursor,Background:6,Class:cls}
  user.NewProc("RegisterClassW").Call(uintptr(unsafe.Pointer(&c)))
  rows:=(len(poChoices)+1)/2
- height:=155+rows*32
- pickerWindow,_,_=create.Call(0,cls,ptr("Seleccionar anexos DTPM"),0x00C80000,140,140,680,uintptr(height),window,0,inst,0)
+ height:=190+rows*32
+ r:=initialLayoutWindow(window,680,height,windowDPI(window))
+ pickerWindow,_,_=create.Call(0,cls,ptr("Seleccionar anexos DTPM"),0x00EC0000,uintptr(r.Left),uintptr(r.Top),uintptr(r.Right-r.Left),uintptr(r.Bottom-r.Top),window,0,inst,0)
  if pickerWindow==0{msg("No se pudo abrir el selector DTPM.",0x30);return}
  add:=func(class,label string,style uintptr,x,y,w,h,id int)uintptr{
   v,_,_:=create.Call(0,ptr(class),ptr(label),style|0x50000000,uintptr(x),uintptr(y),uintptr(w),uintptr(h),pickerWindow,uintptr(id),inst,0)
   font,_,_:=syscall.NewLazyDLL("gdi32.dll").NewProc("GetStockObject").Call(17);send.Call(v,0x30,font,1);return v
  }
- add("STATIC","Marque las unidades y anexos que desea procesar.",0,18,12,630,24,0)
- add("BUTTON","Seleccionar todos",0x10000,18,42,180,26,3)
- add("BUTTON","Desmarcar todos",0x10000,210,42,180,26,4)
+ pickerTitle=add("STATIC","Marque las unidades y anexos que desea procesar.",0,18,12,630,24,0)
+ pickerAll=add("BUTTON","Seleccionar todos",0x10000,18,42,180,26,3)
+ pickerNone=add("BUTTON","Desmarcar todos",0x10000,210,42,180,26,4)
  selected:=selectedPOChoices()
  pickerChecks=nil
  for i,c:=range poChoices{
   v:=add("BUTTON",fmt.Sprintf("U%s - Anexo %d",c.Unit,c.Annex),0x10003,18+(i%2)*320,76+(i/2)*32,300,28,100+i)
   if selected[c.Name]{send.Call(v,0xF1,1,0)};pickerChecks=append(pickerChecks,v)
  }
- add("BUTTON","Aceptar",0x10001,350,80+rows*32,140,28,1)
- add("BUTTON","Cancelar",0x10000,500,80+rows*32,140,28,2)
- enable.Call(window,0);user.NewProc("ShowWindow").Call(pickerWindow,5)
+ pickerAccept=add("BUTTON","Aceptar",0x10001,350,80+rows*32,140,28,1)
+ pickerCancel=add("BUTTON","Cancelar",0x10000,500,80+rows*32,140,28,2)
+ enable.Call(window,0);relayoutPicker();user.NewProc("ShowWindow").Call(pickerWindow,5)
 }
 func selectedPOChoices()map[string]bool{m:=map[string]bool{};for i,c:=range poChoices{v,_,_:=send.Call(poList,0x187,uintptr(i),0);if v==1{m[c.Name]=true}};return m}
 func selectorBusy(on bool){busy=on;v:=uintptr(1);stop:=uintptr(0);if on{v=0;stop=1};for _,h:=range []uintptr{poSelectButton,poRefreshButton,poAllButton,poList,auto8Check,include8Check,zipButton,poRosterEdit}{enable.Call(h,v)};for _,group:=range [][]uintptr{buttons[:],tabs[:],fields[:],outputButtons[:],poChecks[:]}{for _,h:=range group{enable.Call(h,v)}};enable.Call(stopButton,stop)}
@@ -125,7 +131,7 @@ func updateOutput(){
  for i,v:=range poChecks{show:=uintptr(0);if mode==3{show=5};user.NewProc("ShowWindow").Call(v,show);state:=uintptr(0);if poProducts[i]{state=1};send.Call(v,0xF1,state,0)}
  show8:=uintptr(0);checked8:=uintptr(0);if mode==1{show8=5;if auto8{checked8=1;set(labels[0],"1. Anexo 8 adicional Excel o ZIP (opcional)");enable.Call(fields[0],1);enable.Call(buttons[0],1)}else{set(labels[0],"1. Anexo 8 Excel o ZIP");enable.Call(fields[0],1);enable.Call(buttons[0],1)}}else{enable.Call(fields[0],1);enable.Call(buttons[0],1)};user.NewProc("ShowWindow").Call(auto8Check,show8);send.Call(auto8Check,0xF1,checked8,0)
  showInclude:=uintptr(0);stateInclude:=uintptr(0);if mode==2{showInclude=5};if include8{stateInclude=1};user.NewProc("ShowWindow").Call(include8Check,showInclude);send.Call(include8Check,0xF1,stateInclude,0)
- set(labels[2],"3. Archivo de salida ("+outputExt()+")");if v:=text(fields[2]);v!=""{ext:=filepath.Ext(v);if strings.EqualFold(ext,".xlsx")||strings.EqualFold(ext,".zip"){set(fields[2],strings.TrimSuffix(v,ext)+outputExt())}}
+ set(labels[2],"3. Archivo de salida ("+outputExt()+")");if v:=text(fields[2]);v!=""{ext:=filepath.Ext(v);if strings.EqualFold(ext,".xlsx")||strings.EqualFold(ext,".zip"){set(fields[2],strings.TrimSuffix(v,ext)+outputExt())}};relayoutMain()
 }
 func pickFolder()string{var b [32768]uint16;type browse struct{owner,root,display,title uintptr;flags uint32;callback,param uintptr;image int32};x:=browse{owner:window,display:uintptr(unsafe.Pointer(&b[0])),title:ptr("Seleccione carpeta de salida"),flags:0x41};shell:=syscall.NewLazyDLL("shell32.dll");p,_,_:=shell.NewProc("SHBrowseForFolderW").Call(uintptr(unsafe.Pointer(&x)));if p==0{return ""};defer syscall.NewLazyDLL("ole32.dll").NewProc("CoTaskMemFree").Call(p);v,_,_:=shell.NewProc("SHGetPathFromIDListW").Call(p,uintptr(unsafe.Pointer(&b[0])));if v==0{return ""};return syscall.UTF16ToString(b[:])}
 
@@ -139,6 +145,7 @@ func defaultOutputName(n int) string {return []string{"Horarios RED-TS actualiza
 func rememberOutput(){v:=strings.TrimSpace(text(fields[2]));if v==""{return};outputFolder=filepath.Dir(v);name:=filepath.Base(v);ext:=filepath.Ext(name);if strings.EqualFold(ext,".xlsx")||strings.EqualFold(ext,".zip"){name=strings.TrimSuffix(name,ext)};outputNames[mode]=name}
 func tabOutput()string{name:=outputNames[mode];if name==""{name=defaultOutputName(mode)};return filepath.Join(outputFolder,name+outputExt())}
 func switchMode(n int) {
+ mainLayoutState.offset=0
  rememberPOSelection();resetPOSelector();rememberOutput();for i:=0;i<2;i++ {saved[mode][i]=text(fields[i])};mode=n
  names:= [4][3]string{{"1. Excel base vigente (opcional)","2. ZIP Anexos 1 (vacío = descargar PO)","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","2. Referencia de códigos (Excel o ZIP)","3. Excel consolidado"},{"1. Anexo 4 Excel o ZIP (vacío = descargar PO vigente)","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"},{"1. PO DTPM: URL o ZIP local (vacío = buscar vigente)","2. Referencia de códigos (opcional)","3. Anexo 8 de salida"}}
  for i:=range fields {set(labels[i],names[n][i]);if i==2{if outputFolder!=""{set(fields[i],tabOutput())}else{set(fields[i],"")}}else{set(fields[i],saved[n][i])};show:=uintptr(5);for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
@@ -231,10 +238,15 @@ func control(class, label string, style uint32, x, y, w, h, id int) uintptr {
 	return v
 }
 func wnd(h, m, w, l uintptr) uintptr {
-	switch m {
+ switch m {
+ case 0x0005: relayoutMain();return 0
+ case 0x0024: setLayoutMinTrack(h,l,&mainLayoutState,470,340);return 0
+ case 0x0115: if l==0&&scrollLayoutWindow(h,w,&mainLayoutState,false,relayoutMain){return 0}
+ case 0x020A: if scrollLayoutWindow(h,w,&mainLayoutState,true,relayoutMain){return 0}
+ case 0x02E0: applyLayoutDPI(h,w,l,&mainLayoutState,relayoutMain);return 0
 	case 0x111:
 		id := int(w & 0xffff)
- if !busy&&l==fields[0]&&w>>16==0x300{updateReference();refreshPOSelector();return 0}
+ if !busy&&l==fields[0]&&w>>16==0x300{updateReference();refreshPOSelector();relayoutMain();return 0}
 		if busy {
             if id==105 {stopRequested.Store(true);enable.Call(stopButton,0);appendLog("Cancelación solicitada; esperando punto seguro...")}
 			return 0
@@ -338,6 +350,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			return 0
 		}
 	case 2:
+ destroyLayoutFont(&mainLayoutState)
  if poCacheDir!=""{os.RemoveAll(poCacheDir)}
 		user.NewProc("PostQuitMessage").Call(0)
 		return 0
@@ -363,6 +376,7 @@ type winmsg struct {
 
 func main() {
 	runtime.LockOSThread()
+ enableLayoutDPI()
 	inst, _, _ := kernel.NewProc("GetModuleHandleW").Call(0)
 	cursor, _, _ := user.NewProc("LoadCursorW").Call(0, 32512)
 	cls := ptr("REDTSUpdaterV2")
@@ -373,7 +387,8 @@ func main() {
 		fmt.Println(e)
 		return
 	}
-	window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | "+appVersion+" | MIT - xDraker"), 0x00CA0000, 100, 100, 850, 795, 0, 0, inst, 0)
+	r:=initialLayoutWindow(0,850,795,windowDPI(0))
+ window, _, _ = create.Call(0, cls, ptr("RED-TS Updater | "+appVersion+" | MIT - xDraker"), 0x00EF0000, uintptr(r.Left),uintptr(r.Top),uintptr(r.Right-r.Left),uintptr(r.Bottom-r.Top), 0, 0, inst, 0)
 	if window == 0 {
 		return
 	}
@@ -386,7 +401,7 @@ func main() {
 	for i, label := range []string{"1. Excel base vigente", "2. ZIP con Anexos N°1", "3. Archivo Excel de salida"} {
 		y := 65 + i*75
 		labels[i]=control("STATIC", label, 0, 20, y, 790, 20, 0)
-		fields[i] = control("EDIT", "", 0x800000|0x80, 20, y+24, 650, 28, 0)
+		fields[i] = control("EDIT", "", 0x800000|0x80, 20, y+24, 650, 28, 401+i)
 		buttons[i] = control("BUTTON", "Examinar...", 0, 680, y+24, 130, 28, 101+i)
 	}
 	poRosterLabel=control("STATIC","2. Unidades esperadas de una nómina externa (ej. U2,U8; vacío = automático/parcial)",0,20,140,790,20,0)
@@ -403,7 +418,7 @@ func main() {
  poAllButton=control("BUTTON","Seleccionar / desmarcar todos",0,20,515,790,26,313)
  buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 422, 520, 45, 104)
 	stopButton=control("BUTTON","DETENER PROCESO",0,555,422,255,45,105);enable.Call(stopButton,0)
- control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 487, 790, 22, 0)
+ logLabel=control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 487, 790, 22, 0)
 	logBox = control("EDIT", "", 0x800000|0x200000|0x804|0x40, 20, 515, 790, 220, 0)
  user.NewProc("SetWindowPos").Call(poList,0,0,0,0,0,0x13)
  user.NewProc("SetWindowPos").Call(poAllButton,0,0,0,0,0,0x13)

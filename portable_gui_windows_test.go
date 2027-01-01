@@ -259,8 +259,9 @@ func smokeChildren(h uintptr) []uintptr {
 
 func smokeInputEdits(h uintptr) []uintptr {
 	type edit struct {
-		h uintptr
-		y int32
+		h  uintptr
+		y  int32
+		id uintptr
 	}
 	var edits []edit
 	for _, v := range smokeChildren(h) {
@@ -277,9 +278,14 @@ func smokeInputEdits(h uintptr) []uintptr {
 		}
 		var rect [4]int32
 		user.NewProc("GetWindowRect").Call(v, uintptr(unsafe.Pointer(&rect[0])))
-		edits = append(edits, edit{v, rect[1]})
+		edits = append(edits, edit{v, rect[1], id})
 	}
-	sort.Slice(edits, func(i, j int) bool { return edits[i].y < edits[j].y })
+	sort.Slice(edits, func(i, j int) bool {
+		if edits[i].id >= 401 && edits[i].id <= 403 && edits[j].id >= 401 && edits[j].id <= 403 {
+			return edits[i].id < edits[j].id
+		}
+		return edits[i].y < edits[j].y
+	})
 	var handles []uintptr
 	for _, e := range edits {
 		handles = append(handles, e.h)
