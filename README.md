@@ -168,11 +168,31 @@ El archivo generado por la prueba es temporal. La comprobación visual y el cons
 
 ## Integración continua
 
-El [Pull Request #1](https://github.com/xDraker/RED-TS-Updater-GO/pull/1) incorpora el workflow de GitHub Actions para verificar dependencias, ejecutar pruebas y compilar el EXE Windows x64. La primera compilación corregida fue exitosa.
+El workflow de GitHub Actions ejecuta pruebas y vet en Linux y Windows, verificaciones de dependencias, pruebas de cancelación con detector de carreras en Linux, pruebas del EXE real Win32, y empaquetado y verificación SHA-256 de EXE/ZIP. Una publicación por etiqueta solo puede continuar si ambos trabajos de calidad y la verificación del paquete pasan. Las compilaciones normales no publican un release.
+
+La regresión integrada sintética verifica Anexos 1, 4 y 8, salidas a medianoche, FS excluidas, inyectados con punto de inicio, ZIP y concordancia de los Excel consolidados y por unidad. El caso de 100.000 salidas también está incluido en la suite.
+
+### Reproducir la comparación del PO oficial
+
+Prueba optativa local, sin descarga ni publicación automática. Usar el ZIP oficial del 12/12/2026 (SHA-256 `f79e4f8d8ffc588248a1cee5c491c5bb7e5725bd1ec9e6e89284eb3ca203d94b`), que contiene 15 unidades, 1.982 registros Anexo 1 y 142.030 salidas Anexo 8; se excluyeron 193.119 FS. La carpeta de salida debe ser nueva.
+
+```sh
+REDTS_QA_PO_ZIP=/ruta/PO-vigente_12Dic2026.zip \
+REDTS_QA_OUTPUT_DIRECTORY=/tmp/resultado-redts \
+go test -mod=readonly -run '^TestQualityOfficialPO$' -count=1 -v .
+```
+
+Para comparar dos carpetas generadas el mismo día, con el mismo ZIP de entrada y opciones, o dos libros Excel individuales:
+
+```sh
+python3 tools/compare_workbooks.py /tmp/resultado-anterior /tmp/resultado-candidato
+```
+
+La comparación es de solo lectura y exige inventario, valores brutos y estilos iguales (incluyendo celdas vacías con estilo), nombres y orden de hojas, combinaciones, anchos y paneles. No enmascara fechas de generación distintas. Python se utiliza únicamente para esta herramienta de auditoría opcional; no es una dependencia del EXE.
 
 ## Estado y limitaciones
 
-- Pendiente validar resultados con anexos operacionales reales, incluidos traslados entre unidades.
+- PO oficial del 12/12/2026 comparado antes/después y verificado íntegramente en los casos de la auditoría. No certifica otros PO futuros ni el catálogo operacional de una nueva vigencia.
 - Pendiente repetir la prueba de reemplazo con el EXE candidato en una carpeta de red corporativa (UNC).
 - La interfaz preliminar no incluye arrastrar y soltar.
 - Las compilaciones de CI no se publican como versiones estables.
