@@ -34,6 +34,8 @@ Las nuevas publicaciones ofrecen `RED-TS-Updater.exe` y `RED-TS-Updater.zip` con
 
 - Cancelación controlada mediante el botón DETENER PROCESO; los archivos ya guardados se conservan.
 
+- Ventana y selector DTPM adaptables al área útil del monitor; los controles se reorganizan al reducir el ancho. El desplazamiento vertical conserva el acceso a las acciones y el registro, sin reducir el tamaño de la letra. Escalado DPI de Windows al cambiar de monitor.
+
 - Apertura automática de la carpeta de salida al completar el proceso.
 - Ejecutable único para Windows x64, sin consola ni instalador.
 - No requiere Go, Python, .NET ni Microsoft Excel en el equipo de destino.
@@ -44,6 +46,8 @@ Las nuevas publicaciones ofrecen `RED-TS-Updater.exe` y `RED-TS-Updater.zip` con
 - Normalización de horas a HH:mm o HH:mm:ss y comparación semántica.
 - Detección de claves duplicadas y registros incompletos.
 - Registro de procesamiento y generación de hojas de control y cambios.
+
+La geometría de las cuatro pestañas y del selector se comprueba automáticamente a 100 %, 125 % y 150 % de escala, incluyendo áreas reducidas. La CI de Windows también redimensiona el EXE real y verifica el acceso por desplazamiento. La comprobación visual en monitores físicos con distintos DPI permanece pendiente.
 
 ## Descarga automática desde Anexo 4 → 8
 

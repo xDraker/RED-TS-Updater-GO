@@ -146,7 +146,7 @@ try {
     if (!$SkipSmoke) {
      $env:REDTS_SMOKE_EXE = (Resolve-Path $exeName).Path
      $env:REDTS_EXPECT_VERSION = $title
-     Run $go @('test','-count=1','-timeout=4m','-run','^TestPortable(C0[13]|CriticalPO)$','-v','.')
+     Run $go @('test','-count=1','-timeout=4m','-run','^TestPortable(C0[13]|CriticalPO|Layout)$','-v','.')
     }
     $hash = (Get-FileHash -LiteralPath $exeName -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $exeName" | Set-Content SHA256SUMS.txt -Encoding ascii
