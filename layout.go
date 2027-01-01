@@ -134,6 +134,14 @@ func mainFormLayout(width, height int, state formLayoutState) layoutPlan {
 		row([]string{"process"}, 42)
 		row([]string{"stop"}, 38)
 	}
+	statusHeight := 26
+	if inner < 430 {
+		statusHeight = 38
+	}
+	add("status", margin, y, inner, statusHeight)
+	y += statusHeight
+	add("progress", margin, y, inner, 10)
+	y += 10 + gap
 	add("logLabel", margin, y, inner, 22)
 	y += 22 + gap
 	if state.POList {

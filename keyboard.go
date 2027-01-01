@@ -11,7 +11,7 @@ import (
 func layoutFocusOrder(plan layoutPlan) []string {
 	var ids []string
 	for id := range plan.Rects {
-		if id == "title" || id == "rosterLabel" || id == "logLabel" || strings.HasPrefix(id, "label") {
+		if id == "title" || id == "status" || id == "progress" || id == "rosterLabel" || id == "logLabel" || strings.HasPrefix(id, "label") {
 			continue
 		}
 		ids = append(ids, id)

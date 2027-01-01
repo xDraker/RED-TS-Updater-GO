@@ -106,6 +106,11 @@ func TestPortableC01(t *testing.T) {
 				return 0
 			})
 			summary := smokeDialogText(result)
+			if tc.state == "" {
+				checkPortableFeedback(t, root, feedbackSuccess)
+			} else {
+				checkPortableFeedback(t, root, feedbackError)
+			}
 			t.Logf("EXE: %s", summary)
 
 			files, err := os.ReadDir(out)

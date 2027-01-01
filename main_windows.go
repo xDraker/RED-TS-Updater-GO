@@ -150,9 +150,9 @@ func switchMode(n int) {
  names:= [4][3]string{{"1. Excel base vigente (opcional)","2. ZIP Anexos 1 (vacío = descargar PO)","3. Archivo Excel de salida"},{"1. Anexo 8 Excel o ZIP","2. Referencia de códigos (Excel o ZIP)","3. Excel consolidado"},{"1. Anexo 4 Excel o ZIP (vacío = descargar PO vigente)","2. Referencia Anexo 1/8 (opcional)","3. Anexo 8 de salida"},{"1. PO DTPM: URL o ZIP local (vacío = buscar vigente)","2. Referencia de códigos (opcional)","3. Anexo 8 de salida"}}
  for i:=range fields {set(labels[i],names[n][i]);if i==2{if outputFolder!=""{set(fields[i],tabOutput())}else{set(fields[i],"")}}else{set(fields[i],saved[n][i])};show:=uintptr(5);for _,v:=range []uintptr{labels[i],fields[i],buttons[i]}{user.NewProc("ShowWindow").Call(v,show)}}
  for i,v:=range tabs {state:=uintptr(0);if i==n{state=1};send.Call(v,0xF1,state,0)}
- set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)","DESCARGAR Y PROCESAR PO"}[n]);set(logBox,"");updateOutput();if selectorActive()&&poCacheArchive!=""{populatePOSelector()}
+ set(buttons[3],[]string{"PROCESAR ACTUALIZACIÓN","CONSOLIDAR ANEXOS 8","CONVERTIR ANEXO 4 A 8 (AUTO / MANUAL)","DESCARGAR Y PROCESAR PO"}[n]);set(logBox,"");setOperationFeedback(feedbackIdle);updateOutput();if selectorActive()&&poCacheArchive!=""{populatePOSelector()}
 }
-type processResult struct { message, folder string; ok bool }
+type processResult struct { message, folder string; phase feedbackPhase }
 var results = make(chan processResult, 1)
 func openOutputFolder(folder string) error {
  p,e:=filepath.Abs(folder);if e!=nil{return e};st,e:=os.Stat(p);if e!=nil{return e};if !st.IsDir(){return fmt.Errorf("no es una carpeta: %s",p)}
@@ -169,8 +169,20 @@ func text(h uintptr) string {
 }
 func set(h uintptr, s string) { setText.Call(h, ptr(s)) }
 func appendLog(s string) {
-	send.Call(logBox, 0xB1, ^uintptr(0), ^uintptr(0))
-	send.Call(logBox, 0xC2, 0, ptr(time.Now().Format("15:04:05")+"  "+s+"\r\n"))
+ var start,end uint32
+ send.Call(logBox,0xB0,uintptr(unsafe.Pointer(&start)),uintptr(unsafe.Pointer(&end))) // EM_GETSEL
+ length,_,_:=user.NewProc("GetWindowTextLengthW").Call(logBox)
+ first,_,_:=send.Call(logBox,0xCE,0,0) // EM_GETFIRSTVISIBLELINE
+ // Preserve selection and reading position if the operator moved away
+ // from the tail. Formatting and actual log contents remain unchanged.
+ preserve:=getFocus()==logBox&&(start!=end||uintptr(end)<length)
+ send.Call(logBox,0xB1,^uintptr(0),^uintptr(0))
+ send.Call(logBox,0xC2,0,ptr(time.Now().Format("15:04:05")+"  "+s+"\r\n"))
+ if preserve{
+  send.Call(logBox,0xB1,uintptr(start),uintptr(end))
+  now,_,_:=send.Call(logBox,0xCE,0,0)
+  if now!=first{send.Call(logBox,0xB6,0,uintptr(int(first)-int(now)))}
+ }else{send.Call(logBox,0xB7,0,0)}
 }
 func msg(s string, flags uintptr) uintptr {
 	v, _, _ := message.Call(window, ptr(s), ptr("RED-TS Updater"), flags)
@@ -249,17 +261,17 @@ func wnd(h, m, w, l uintptr) uintptr {
 		id := int(w & 0xffff)
  if !busy&&l==fields[0]&&w>>16==0x300{updateReference();refreshPOSelector();relayoutMain();return 0}
 		if busy {
-            if id==105 {stopRequested.Store(true);enable.Call(stopButton,0);appendLog("Cancelación solicitada; esperando punto seguro...")}
+            if id==105 {requestOperationStop()}
 			return 0
 		}
 		if id==312&&w>>16==1{rememberPOSelection();updatePOCount();return 0}
  if id==313&&poListOpen{v:=uintptr(1);if len(selectedPOChoices())==len(poChoices){v=0};send.Call(poList,0x185,v,^uintptr(0));rememberPOSelection();updatePOCount();return 0}
  if id==310&&(selectorActive()||mode==1){
  if mode==1&&!auto8{auto8=true;updateOutput();if poCacheArchive!=""{populatePOSelector()}}
- if poCacheArchive!=""{if len(poChoices)==0{populatePOSelector()};showPOPicker();return 0}
- stopRequested.Store(false);selectorBusy(true);appendLog("DTPM publica un ZIP consolidado; se descargará temporalmente para listar anexos.")
+ if poCacheArchive!=""{if len(poChoices)==0{populatePOSelector()};setOperationFeedback(feedbackQueryReady);showPOPicker();return 0}
+ stopRequested.Store(false);selectorBusy(true);setOperationFeedback(feedbackQuery);focusControl(stopButton,false);appendLog("DTPM publica un ZIP consolidado; se descargará temporalmente para listar anexos.")
  go func(){dir,e:=os.MkdirTemp("","redts-select-*");var archive string;var choices []poChoice;logger:=func(s string){logs<-s;post.Call(h,0x8001,0,0)};if e==nil{archive,e=poDownload("",dir,logger)};if e==nil{choices,e=listPOChoices(archive,dir)};poQueryResults<-poQueryResult{dir,archive,choices,e};post.Call(h,0x8003,0,0)}();return 0}
- if id==311&&(selectorActive()||mode==1){resetPOSelector();if poCacheDir!=""{os.RemoveAll(poCacheDir)};poCacheDir="";poCacheArchive="";cachedChoices=nil;poSelections=[4]map[string]bool{};return 0}
+ if id==311&&(selectorActive()||mode==1){resetPOSelector();if poCacheDir!=""{os.RemoveAll(poCacheDir)};poCacheDir="";poCacheArchive="";cachedChoices=nil;poSelections=[4]map[string]bool{};setOperationFeedback(feedbackIdle);return 0}
  if id==308&&mode==2{rememberPOSelection();include8=!include8;poSelections[mode]=nil;updateOutput();if poCacheArchive!=""{populatePOSelector()};return 0}
  if id==307&&mode==1{rememberPOSelection();auto8=!auto8;updateOutput();if auto8&&poCacheArchive!=""{populatePOSelector()};if !auto8{resetPOSelector()};return 0}
  if id==305||id==306{poProducts[id-305]=!poProducts[id-305];updateOutput();return 0}
@@ -302,6 +314,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 				enable.Call(v, 0)
 			}
 			set(logBox, "")
+ setOperationFeedback(feedbackProcessing);focusControl(stopButton,false)
 			go func() {
 				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; dest:=c;if mode!=0&&outputMode==1{dest=strings.TrimSuffix(c,filepath.Ext(c))+" - por unidad"}; var e error
                 run:=func(target string)error{if mode==0{if a==""{return processPO1WithReplace(b,target,overwrite,logger)};if strings.TrimSpace(b)==""{return processPO1WithReplace("",target,overwrite,logger,a)};return process(a,b,target,logger,overwrite)};if mode==1&&auto8{return processAuto8Selected(a,b,target,outputMode,overwrite,logger,archive,chosen)};if mode==2&&archive!=""{return processPOInput(poInput{archive:archive},b,target,poCacheDir,outputMode,overwrite,!include8,logger,chosen)};if mode==2&&include8{return processMixed4(a,b,target,outputMode,overwrite,logger)};if mode==3||(mode==2&&strings.TrimSpace(a)==""){return processPO(a,b,target,outputMode,overwrite,logger,mode==2)};return processDepartureOutput(a,target,mode==2,outputMode,overwrite,logger,b)}
@@ -312,7 +325,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 					s = "ERROR: " + e.Error()
 				}
 				folder:=filepath.Dir(c);if !wantsZip()&&(mode==3||mode!=0&&outputMode==1){folder=dest}
-                results <- processResult{message:s,folder:folder,ok:e==nil}
+                results <- processResult{message:s,folder:folder,phase:finalFeedback(e)}
 				post.Call(h, 0x8002, 0, 0)
 			}()
 			return 0
@@ -327,11 +340,12 @@ func wnd(h, m, w, l uintptr) uintptr {
 			}
 		}
 	case 0x8003:
- r:=<-poQueryResults;selectorBusy(false);if r.err!=nil{if r.dir!=""{os.RemoveAll(r.dir)};appendLog("Consulta DTPM: "+r.err.Error());return 0};poCacheDir=r.dir;poCacheArchive=r.archive;cachedChoices=r.choices;populatePOSelector();showPOPicker();return 0
+ r:=<-poQueryResults;selectorBusy(false);if r.err!=nil{if r.dir!=""{os.RemoveAll(r.dir)};setOperationFeedback(finalFeedback(r.err));appendLog("Consulta DTPM: "+r.err.Error());focusControl(poSelectButton,false);return 0};setOperationFeedback(feedbackQueryReady);poCacheDir=r.dir;poCacheArchive=r.archive;cachedChoices=r.choices;populatePOSelector();focusControl(poSelectButton,false);showPOPicker();return 0
  case 0x8002:
 		result := <-results
         s:=result.message
 		appendLog(s)
+ setOperationFeedback(result.phase)
 		busy = false
         enable.Call(poRefreshButton,1);enable.Call(poSelectButton,1);enable.Call(poList,1);enable.Call(include8Check,1);enable.Call(auto8Check,1);enable.Call(stopButton,0);enable.Call(zipButton,1);enable.Call(poRosterEdit,1);for _,v:=range poChecks{enable.Call(v,1)}
 		for _, v := range append(append(append(buttons[:],tabs[:]...),outputButtons[:]...),fields[:]...) {
@@ -343,11 +357,12 @@ func wnd(h, m, w, l uintptr) uintptr {
 			flags = 0x10
 		}
 		msg(s, flags)
-        if result.ok {if e:=openOutputFolder(result.folder);e!=nil{appendLog("ADVERTENCIA: archivos guardados, no se pudo abrir la carpeta: "+e.Error());msg("Archivos guardados. No se pudo abrir la carpeta: "+result.folder,0x30)}}
+ if !canFocus(getFocus())||getFocus()==window{focusControl(buttons[3],false)}
+        if result.phase==feedbackSuccess {if e:=openOutputFolder(result.folder);e!=nil{appendLog("ADVERTENCIA: archivos guardados, no se pudo abrir la carpeta: "+e.Error());msg("Archivos guardados. No se pudo abrir la carpeta: "+result.folder,0x30)}}
 		return 0
 	case 0x10:
 		if busy {
-			msg("Espere a que termine el proceso.", 0x30)
+			if currentFeedback==feedbackStopping{msg("Detención solicitada. Espera a que termine el punto seguro.",0x30)}else{msg("El proceso sigue activo. Usa DETENER PROCESO si deseas detenerlo y espera el resultado.",0x30)}
 			return 0
 		}
 	case 2:
@@ -419,6 +434,8 @@ func main() {
  poAllButton=control("BUTTON","Seleccionar / desmarcar todos",0,20,515,790,26,313)
  buttons[3] = control("BUTTON", "PROCESAR ACTUALIZACIÓN", 0, 20, 422, 520, 45, 104)
 	stopButton=control("BUTTON","DETENER PROCESO",0,555,422,255,45,105);enable.Call(stopButton,0)
+ feedbackStatus=control("STATIC",feedbackIdle.label(),0,20,470,790,24,501)
+ feedbackProgress=createProgressControl()
  logLabel=control("STATIC", "RESULTADO Y REGISTRO DEL PROCESO", 0, 20, 487, 790, 22, 0)
 	logBox = control("EDIT", "", 0x800000|0x200000|0x804|0x40, 20, 515, 790, 220, 0)
  user.NewProc("SetWindowPos").Call(poList,0,0,0,0,0,0x13)
