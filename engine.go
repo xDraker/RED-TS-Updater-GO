@@ -172,6 +172,24 @@ func readAnnexOneRows(f *excelize.File, s string, rr [][]string, start int, c [7
 		var r Row
 		r[0] = val(rr[i-1], c[0]-1)
 		if r[0] == "" {
+			// A formatting-only or auxiliary row is not a service. A row
+			// containing an operational field must never disappear silently.
+			for _, col := range c[1:] {
+				if val(rr[i-1], col-1) != "" {
+					return nil, sourceCellError(s, c[0], i, fmt.Errorf("registro incompleto: unidad vacía"))
+				}
+			}
+			// Anexo 1 can also carry a TS code that is not exported to A–G.
+			if start > 1 && start-2 < len(rr) {
+				for col, h := range rr[start-2] {
+					switch headerKey(h) {
+					case "codigots", "codts", "serviciots", "codigoserviciots", "codigotsservicio", "codigodeserviciots":
+						if val(rr[i-1], col) != "" {
+							return nil, sourceCellError(s, c[0], i, fmt.Errorf("registro incompleto: unidad vacía"))
+						}
+					}
+				}
+			}
 			continue
 		}
 		if len(expected) > 0 {

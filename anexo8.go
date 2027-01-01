@@ -68,7 +68,10 @@ func readDepartures(f *excelize.File,convert bool)([]Departure,AnnexMeta,int,err
    var out []Departure;excluded:=0
    var points map[int][]string
    if !convert && s=="Salidas" {points,e=readInjectionPoints(f);if e!=nil{return nil,meta,excluded,e}}
-   for j,r:=range rr[h+1:] {if e:=checkStop();e!=nil{return nil,meta,excluded,e};unitColumn:=original.columns[0];if convert{unitColumn=cols[0]};if val(r,unitColumn)==""{continue};var d Departure
+   for j,r:=range rr[h+1:] {if e:=checkStop();e!=nil{return nil,meta,excluded,e};mapped:=original.columns[:];if convert{mapped=cols[:]};unitColumn:=mapped[0];if val(r,unitColumn)==""{
+    for _,c:=range mapped[1:]{if val(r,c)!=""{return nil,meta,excluded,sourceCellError(s,unitColumn+1,h+j+2,fmt.Errorf("registro incompleto: unidad vacía"))}}
+    continue
+   };var d Departure
     if convert {if strings.EqualFold(val(r,cols[3]),"FS"){excluded++;continue};d=Departure{val(r,cols[0]),val(r,cols[1]),val(r,cols[2]),val(r,cols[3]),val(r,cols[4]),val(r,cols[5]),"","",val(r,cols[6])};if injected(d){d[injectionPoint]=val(r,cols[7])}} else {for k,c:=range original.columns{d[k]=val(r,c)}}
     switch strings.ToLower(d[3]){case "ida":d[3]="Ida";case "ret","retorno":d[3]="Retorno";default:return nil,meta,excluded,fmt.Errorf("%s fila %d: sentido inválido %q",s,h+j+2,d[3])}
     day:=dayIndex(d[4]);if day<0{return nil,meta,excluded,fmt.Errorf("tipo día inválido: %s",d[4])};d[4]=[]string{"Laboral","Sábado","Domingo"}[day]
