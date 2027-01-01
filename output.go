@@ -8,6 +8,9 @@ import (
 )
 
 func writeOutput(f *excelize.File, s string, old, rows []Row, sources []Source, changes []Change) error {
+	if e := preserveAuxiliary(f, s, old, rows); e != nil {
+		return e
+	}
 	var err error
 	check := func(e error) {
 		if err == nil && e != nil {
