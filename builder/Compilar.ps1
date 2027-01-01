@@ -151,7 +151,7 @@ try {
     $hash = (Get-FileHash -LiteralPath $exeName -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $exeName" | Set-Content SHA256SUMS.txt -Encoding ascii
     $package = "RED-TS-Updater.zip"
-    Compress-Archive -LiteralPath @($exeName,'SHA256SUMS.txt','LICENSE','AI-ASSISTANCE.md','assets/ai-label_banner-assisted-by-ai_es.svg') -DestinationPath $package
+    NewPortableZip @($exeName,'SHA256SUMS.txt','LICENSE','AI-ASSISTANCE.md','assets/ai-label_banner-assisted-by-ai_es.svg') $package
     $hash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $package" | Set-Content "$package.sha256" -Encoding ascii
     $dest = Join-Path $root ("dist\" + $label + "-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
