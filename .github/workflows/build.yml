@@ -7,6 +7,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_v251:
+        description: 'Publicar v2.5.1 después de todas las pruebas (solo main)'
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
@@ -68,7 +74,9 @@ jobs:
       - name: Resolve package version
         id: version
         shell: pwsh
-        run: ./.github/scripts/release-version.ps1
+        env:
+          PUBLISH_V251: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_v251 }}
+        run: ./.github/scripts/release-version.ps1 -Publish251:($env:PUBLISH_V251 -eq 'true')
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -233,7 +241,7 @@ jobs:
   publish-release:
     runs-on: ubuntu-latest
     needs: [build, verify-package, linux-quality]
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.forced
+    if: (github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.forced) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_v251)
     permissions:
       contents: write
     concurrency:
@@ -249,18 +257,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && 'v2.5.1' || github.ref_name }}
+          PUBLISH_V251: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_v251 }}
           EXPECTED_COMMIT: ${{ needs.build.outputs.commit }}
           ZIP_NAME: ${{ needs.build.outputs.package }}
           EXE_NAME: ${{ needs.build.outputs.executable }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          real_commit="$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$TAG" --jq .sha)"
-          test "$real_commit" = "$EXPECTED_COMMIT"
           cd dist
           sha256sum -c "$ZIP_NAME.sha256"
           sha256sum -c SHA256SUMS.txt
+          if [[ "$PUBLISH_V251" == true ]]; then
+            test "$TAG" = v2.5.1
+            test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$EXPECTED_COMMIT"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo 'La versión ya está publicada; no se sobrescribe.' >&2; exit 1
+            fi
+            if ! gh api "repos/$GH_REPO/git/ref/tags/$TAG" --silent 2>/dev/null; then
+              gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$EXPECTED_COMMIT" --silent
+            fi
+          fi
+          real_commit="$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$TAG" --jq .sha)"
+          test "$real_commit" = "$EXPECTED_COMMIT"
           gh release create "$TAG" "$EXE_NAME" "$ZIP_NAME" "$ZIP_NAME.sha256" SHA256SUMS.txt \
             --verify-tag --generate-notes --title "RED-TS Updater GO $TAG" \
             --notes "EXE y ZIP portátiles para Windows x64 con nombres fijos. El ZIP incluye los avisos de licencia y las sumas SHA-256; el EXE también puede descargarse por separado. El ejecutable no tiene firma Authenticode. La CI automática no certifica compatibilidad física con equipos corporativos, DPI de monitores o rutas UNC. Consulta CHANGELOG.md para los cambios y limitaciones de esta versión."

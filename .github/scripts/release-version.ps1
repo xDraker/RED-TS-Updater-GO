@@ -2,19 +2,27 @@ param(
   [string] $EventName = $env:GITHUB_EVENT_NAME,
   [string] $RefType = $env:GITHUB_REF_TYPE,
   [string] $RefName = $env:GITHUB_REF_NAME,
-  [switch] $SelfTest
+  [switch] $SelfTest,
+  [switch] $Publish251
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
-function Resolve-Package([string]$event, [string]$type, [string]$ref) {
+function Resolve-Package([string]$event, [string]$type, [string]$ref, [bool]$publish251 = $false) {
   $label = 'v2.5.1-dev'
   $appVersion = 'v2.5.1 Dev'
   $windowsVersion = '2.5.1.0'
   $commit = git rev-parse HEAD
   if ($LASTEXITCODE -ne 0) { throw 'No se pudo identificar el commit' }
-  if ($type -eq 'tag' -and $event -eq 'push') {
+  if ($publish251) {
+    if ($event -ne 'workflow_dispatch' -or $type -ne 'branch' -or $ref -ne 'main') {
+      throw 'Publicación manual v2.5.1 exclusiva de main'
+    }
+    $label = 'v2.5.1'
+    $appVersion = $label
+    $windowsVersion = '2.5.1.0'
+  } elseif ($type -eq 'tag' -and $event -eq 'push') {
     $label = $ref
     if ($label -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
       throw "Etiqueta de versión inválida: $label"
@@ -87,6 +95,12 @@ if ($SelfTest) {
         throw 'Metadatos incorrectos para compilación de desarrollo'
       }
     }
+    $explicit = Resolve-Package 'workflow_dispatch' 'branch' 'main' $true
+    Assert-FixedNames $explicit
+    if ($explicit.app_version -cne 'v2.5.1' -or $explicit.windows_version -ne '2.5.1.0') { throw 'Metadatos manuales incorrectos' }
+    $rejected = $false
+    try { $null = Resolve-Package 'workflow_dispatch' 'branch' 'off-main' $true } catch { $rejected = $_.Exception.Message.Contains('exclusiva de main') }
+    if (!$rejected) { throw 'Publicación manual fuera de main' }
     Invoke-GitFixture @('checkout', '-q', '-b', 'off-main')
     Invoke-GitFixture @('commit', '-q', '--allow-empty', '-m', 'fixture fuera de main')
     Invoke-GitFixture @('tag', 'v4.0.0')
@@ -97,7 +111,7 @@ if ($SelfTest) {
     Remove-Item -LiteralPath $fixture -Recurse -Force
   }
 } else {
-  $package = Resolve-Package $EventName $RefType $RefName
+  $package = Resolve-Package $EventName $RefType $RefName $Publish251.IsPresent
   $package.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } >> $env:GITHUB_OUTPUT
 }
 
