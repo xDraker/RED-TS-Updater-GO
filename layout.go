@@ -113,6 +113,7 @@ func mainFormLayout(width, height int, state formLayoutState) layoutPlan {
 			row([]string{"po0"}, 30)
 			row([]string{"po1"}, 30)
 		}
+		row([]string{"po2"}, 30)
 	}
 	if state.Selector {
 		if inner >= 450 {

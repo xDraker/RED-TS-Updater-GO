@@ -8,6 +8,13 @@ import (
 )
 
 func integratedPO(source, reference, dest string, output int, overwrite, compress bool, products [2]bool, log func(string), declarations ...[]string) error {
+	return integratedPOProducts(source, reference, dest, output, overwrite, compress, [3]bool{products[0], products[1], false}, log, declarations...)
+}
+
+func integratedPOProducts(source, reference, dest string, output int, overwrite, compress bool, products [3]bool, log func(string), declarations ...[]string) error {
+	if !products[0] && !products[1] && !products[2] {
+		return fmt.Errorf("seleccione al menos un producto")
+	}
 	source = strings.TrimSpace(source)
 	dir, e := os.MkdirTemp("", "redts-integral-*")
 	if e != nil {
@@ -41,6 +48,12 @@ func integratedPO(source, reference, dest string, output int, overwrite, compres
 				p = filepath.Join(target, "Anexos 8 por unidad")
 			}
 			if e := processPOInput(input, reference, p, dir, output, overwrite, false, log); e != nil {
+				return e
+			}
+		}
+		if products[2] {
+			log("Generando catálogo de servicios-sentidos (Anexo 2)")
+			if e := processCatalogInput(input, filepath.Join(target, catalogFile), dir, false, log); e != nil {
 				return e
 			}
 		}
