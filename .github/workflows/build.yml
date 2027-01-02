@@ -217,6 +217,18 @@ jobs:
           unzip -q "$ZIP_NAME" -d "$dir/contents"
           (cd "$dir/contents" && sha256sum -c SHA256SUMS.txt)
           cmp "$EXE_NAME" "$dir/contents/$EXE_NAME"
+          python3 - "$EXE_NAME" <<'PY'
+          import pathlib, struct, sys
+          data = pathlib.Path(sys.argv[1]).read_bytes()
+          assert data[:2] == b"MZ", "Missing DOS signature"
+          offset = struct.unpack_from("<I", data, 0x3c)[0]
+          assert data[offset:offset+4] == b"PE\0\0", "Missing PE signature"
+          assert struct.unpack_from("<H", data, offset+4)[0] == 0x8664, "Expected AMD64"
+          assert struct.unpack_from("<H", data, offset+24)[0] == 0x20b, "Expected PE32+"
+          assert struct.unpack_from("<H", data, offset+24+68)[0] == 2, "Expected Windows GUI subsystem"
+          print(f"PE32+ AMD64 GUI, {len(data)} bytes")
+          PY
+          sha256sum "$EXE_NAME" "$ZIP_NAME"
 
   publish-release:
     runs-on: ubuntu-latest
@@ -251,4 +263,4 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           gh release create "$TAG" "$EXE_NAME" "$ZIP_NAME" "$ZIP_NAME.sha256" SHA256SUMS.txt \
             --verify-tag --generate-notes --title "RED-TS Updater GO $TAG" \
-            --notes "EXE y ZIP portátiles para Windows x64 con nombres fijos. El ZIP incluye los avisos de licencia y las sumas SHA-256; el EXE también puede descargarse por separado. El ejecutable no tiene firma Authenticode."
+            --notes "EXE y ZIP portátiles para Windows x64 con nombres fijos. El ZIP incluye los avisos de licencia y las sumas SHA-256; el EXE también puede descargarse por separado. El ejecutable no tiene firma Authenticode. La CI automática no certifica compatibilidad física con equipos corporativos, DPI de monitores o rutas UNC. Consulta CHANGELOG.md para los cambios y limitaciones de esta versión."

@@ -6,7 +6,7 @@
 
 ![Go](https://img.shields.io/badge/Go-1.23.2-00ADD8?logo=go&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/versión-2.5.0%20dev-orange)
+![Version](https://img.shields.io/badge/versión-2.5.1%20dev-orange)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Portable](https://img.shields.io/badge/distribución-portable-2ea44f)
 
@@ -20,9 +20,9 @@ Reimplementada en Go con interfaz gráfica nativa Win32 y Excelize, con el objet
 
 En la sección **Artifacts**, descarga `RED-TS-Updater`, descomprime el artefacto y ejecuta `RED-TS-Updater.exe`. GitHub puede requerir iniciar sesión. Los artefactos tienen una retención de 30 días.
 
-Las nuevas publicaciones ofrecen `RED-TS-Updater.exe` y `RED-TS-Updater.zip` con nombres fijos para reemplazar fácilmente la copia anterior. Comprueba su integridad con `SHA256SUMS.txt` (EXE) y `RED-TS-Updater.zip.sha256` (ZIP). El ZIP contiene el ejecutable y los avisos de licencia. La versión sigue identificada en la aplicación y en la etiqueta de GitHub. El EXE no tiene firma Authenticode. Las publicaciones anteriores, incluida v2.5.0, pueden conservar nombres versionados.
+Las nuevas publicaciones ofrecen `RED-TS-Updater.exe` y `RED-TS-Updater.zip` con nombres fijos para reemplazar fácilmente la copia anterior. Comprueba su integridad con `SHA256SUMS.txt` (EXE) y `RED-TS-Updater.zip.sha256` (ZIP). El ZIP contiene el ejecutable y los avisos de licencia. La versión sigue identificada en la aplicación y en la etiqueta de GitHub. El EXE no tiene firma Authenticode. Las publicaciones más antiguas pueden conservar nombres versionados.
 
-## Módulos disponibles (v2.5.0)
+## Módulos disponibles (v2.5.1)
 
 - Anexo 1: actualización de horarios.
 - Anexo 8: consolidación de itinerarios originales y convertidos.

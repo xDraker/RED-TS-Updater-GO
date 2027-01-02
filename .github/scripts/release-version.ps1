@@ -9,9 +9,9 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
 function Resolve-Package([string]$event, [string]$type, [string]$ref) {
-  $label = 'v2.5.0-dev'
-  $appVersion = 'v2.5.0 Dev'
-  $windowsVersion = '2.5.0.0'
+  $label = 'v2.5.1-dev'
+  $appVersion = 'v2.5.1 Dev'
+  $windowsVersion = '2.5.1.0'
   $commit = git rev-parse HEAD
   if ($LASTEXITCODE -ne 0) { throw 'No se pudo identificar el commit' }
   if ($type -eq 'tag' -and $event -eq 'push') {
@@ -83,7 +83,7 @@ if ($SelfTest) {
     $main = Resolve-Package 'push' 'branch' 'main'
     foreach ($candidate in @($pr, $manual, $main)) {
       Assert-FixedNames $candidate
-      if ($candidate.windows_version -ne '2.5.0.0' -or $candidate.app_version -ne 'v2.5.0 Dev') {
+      if ($candidate.windows_version -ne '2.5.1.0' -or $candidate.app_version -ne 'v2.5.1 Dev') {
         throw 'Metadatos incorrectos para compilación de desarrollo'
       }
     }

@@ -1,9 +1,14 @@
 # Historial de cambios
 
-## Sin publicar
+## 2.5.1 — 2027-01-02
 
-- EXE y ZIP de distribución con nombres fijos; versión conservada dentro de la aplicación y en la etiqueta.
-- Descarga directa del EXE, junto con el ZIP y sus comprobantes SHA-256.
+### Auditado (16 PR de las fases P0–P2)
+- Integridad de datos: identificación de encabezados de Anexo 8, unidades de Anexo 1, asociación de columnas auxiliares a la identidad del servicio, ZIP anidados y validación de entradas/PO.
+- Distribución: dependencias reproducibles mediante go.sum, verificación de Excel/ZIP antes de reemplazar una salida, trazabilidad, rutas Windows, disposición adaptable a DPI, navegación por teclado y cancelación segura.
+- Rendimiento: itinerarios con escritura de flujo (StreamWriter). En el caso sintético de 100.000 salidas, 261 hojas y 3.121.800 celdas, el benchmark redujo la memoria máxima de 1,19 GiB a 0,36 GiB y el tiempo de 9,77 s a 3,54 s. No representa un resultado garantizado en todos los equipos.
+- La comparación del PO de referencia conservó 15 unidades, 1.982 registros de Anexo 1, 142.030 salidas y estilos. No se declara que una fuente DTPM futura sea idéntica.
+- EXE y ZIP de distribución con nombres fijos, versión interna y metadatos Windows, avisos de licencia y SHA-256 de ambos archivos.
+- Pruebas automáticas en Linux y Windows, incluidas regresiones y pruebas del EXE real en CI. Quedan pendientes pruebas físicas del nuevo EXE en Windows corporativo, monitores con DPI variados y rutas UNC; el EXE no lleva firma Authenticode.
 
 ## 2.5.0 — 2026-12-27
 
