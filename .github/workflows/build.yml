@@ -153,6 +153,15 @@ jobs:
           $env:REDTS_SMOKE_EXE = (Resolve-Path $env:EXE_NAME).Path
           go test -mod=readonly -count=1 -timeout=4m -run '^TestPortable(C0[13]|CriticalPO|Layout|Keyboard|KeyboardPicker|FeedbackCancel)$' -v .
 
+      - name: Test the built EXE catalog product (C05)
+        shell: pwsh
+        timeout-minutes: 2
+        env:
+          EXE_NAME: ${{ steps.version.outputs.executable }}
+        run: |
+          $env:REDTS_SMOKE_EXE = (Resolve-Path $env:EXE_NAME).Path
+          go test -mod=readonly -count=1 -timeout=90s -run '^TestPortableC05$' -v .
+
       - name: Test the tagged title without publishing
         if: github.event_name == 'pull_request'
         shell: pwsh

@@ -74,6 +74,57 @@ Se ignoran los anexos no aplicables; se recuperan equivalencias de los Anexos 1 
 
 Se admiten archivos XLSX/XLSM y ZIP anidados. El ZIP descargado y los ZIP intermedios son temporales; no se modifica el archivo local. Se conserva el flujo de cancelación, el formato del generador de itinerarios y la apertura de la carpeta de salida. Solo se aceptan descargas HTTPS de dtpm.cl y www.dtpm.cl. La compatibilidad con la estructura y encabezados del ZIP real requiere validación.
 
+## Catálogo opcional de servicios y sentidos (Anexo 2)
+
+En **PO DTPM**, activar **Generar catálogo de sentidos (Anexo 2)**. La opción está
+desactivada por defecto y es independiente de Anexo 1 y Anexo 8: se pueden
+desmarcar ambos para producir únicamente el catálogo. Se utiliza el mismo ZIP
+local u oficial ya descargado; no se consulta otro servicio ni se descargan
+anexos por separado. Se genera `Catalogo servicios-sentidos.xlsx` en la carpeta o
+ZIP elegidos. No cambia ningún horario ni reemplaza los archivos de origen.
+
+Formato v1 de intercambio con RED-Servicios Updater GO: hoja `Catalogo sentidos`,
+encabezados en fila 1, textos literales, una fila por Unidad/TS/Usuario/Sentido:
+
+| Columna | Campo |
+| --- | --- |
+| A | Unidad |
+| B | Código TS |
+| C | Código Usuario |
+| D | Sentido (Ida / Retorno) |
+| E | Nombre Servicio |
+| F | Inicio Sentido |
+| G | Vigencia Desde (AAAA-MM-DD) |
+| H | Vigencia Hasta (AAAA-MM-DD) |
+| I | Fuente (URL oficial o nombre del ZIP local y Anexo 2; sin ruta absoluta local) |
+| J | Tipo Trazado (HABITUAL si se ha observado) |
+| K | Estado (CONFIRMADO / CONFLICTO / SIN CONFIRMAR) |
+| L | Detalle |
+| M | Versión Catálogo (1) |
+
+`CONFIRMADO` significa que el **trazado HABITUAL** y la ficha individual exacta
+coinciden en nombre e inicio de sentido, con vigencia documental inequívoca.
+Las fechas rotuladas de Trazados y ficha no pueden contradecirse; si la tabla no
+las contiene, se conservan las de la ficha individual. Un archivo local no
+certifica autenticidad. `CONFLICTO` o `SIN CONFIRMAR` dejan E/F vacías y sólo
+sirven como diagnóstico; no deben alimentar una corrección. No se toman
+desvíos ni variantes como trazado habitual. No se interpreta un sentido ausente
+como inexistente, tampoco se inventa un destino: `Inicio Sentido` es el cabezal
+de origen, no el destino final. Sólo Ida publicada no equivale a circuito.
+
+El consumidor debe comprobar coincidencia **exacta** de Unidad, Código TS,
+Código Usuario y Sentido (sólo equivalencias de mayúsculas y Ret/Retorno/Regreso),
+fecha seleccionada entre G/H inclusive y K = CONFIRMADO. No sustituir un código
+por otro, no extrapolar vigencia de una unidad a otra y no deducir una inversión
+de sentido por la ausencia del contrario. Por ejemplo, la publicación oficial
+del 12/12/2026 contiene U4 con vencimiento 31/12/2026; no puede confirmar el
+cabezal de U4 en enero de 2027. Con un catálogo parcial sólo se validan las
+identidades publicadas, nunca se acredita cobertura de toda la red.
+
+Validación opcional local con el ZIP oficial (SHA-256 indicado más abajo):
+`REDTS_QA_CATALOG_ZIP=/ruta/PO-vigente_12Dic2026.zip go test -run TestCatalogOfficialOptional -v .`.
+Las pruebas CI usan exclusivamente valores sintéticos.
+
 ## Referencias de códigos de servicio
 
 Se recuperan también códigos desde las hojas de itinerarios del propio Anexo 8. Al generar un Anexo 8 (también desde Anexo 4 o PO), un Código Usuario faltante o contradictorio bloquea todas las salidas de esa ejecución, incluido el ZIP si se seleccionó. El programa guarda un Excel separado **Control códigos - ….xlsx** junto al destino seleccionado e indica su ruta en el registro. El informe identifica Unidad, Código TS, cantidad de salidas y códigos encontrados; no contiene horarios operativos. La generación independiente de Anexo 1 no cambia.

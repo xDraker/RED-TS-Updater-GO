@@ -36,8 +36,8 @@ var stopButton uintptr
 var outputMode=1
 var zipButton uintptr
 var zipEnabled=true
-var poProducts=[2]bool{true,true}
-var poChecks [2]uintptr
+var poProducts=[3]bool{true,true,false}
+var poChecks [3]uintptr
 var poRosterLabel, poRosterEdit uintptr
 var auto8 bool
 var auto8Check uintptr
@@ -274,7 +274,7 @@ func wnd(h, m, w, l uintptr) uintptr {
  if id==311&&(selectorActive()||mode==1){resetPOSelector();if poCacheDir!=""{os.RemoveAll(poCacheDir)};poCacheDir="";poCacheArchive="";cachedChoices=nil;poSelections=[4]map[string]bool{};setOperationFeedback(feedbackIdle);return 0}
  if id==308&&mode==2{rememberPOSelection();include8=!include8;poSelections[mode]=nil;updateOutput();if poCacheArchive!=""{populatePOSelector()};return 0}
  if id==307&&mode==1{rememberPOSelection();auto8=!auto8;updateOutput();if auto8&&poCacheArchive!=""{populatePOSelector()};if !auto8{resetPOSelector()};return 0}
- if id==305||id==306{poProducts[id-305]=!poProducts[id-305];updateOutput();return 0}
+ if id==305||id==306||id==314{index:=id-305;if id==314{index=2};poProducts[index]=!poProducts[index];updateOutput();return 0}
  if id==304{zipEnabled=!zipEnabled;updateOutput();return 0}
  if id>=301&&id<=303&&mode!=0{outputMode=id-301;updateOutput();return 0}
         if id>=201 && id<=204 {switchMode(id-201);focusControl(tabs[id-201],false);return 0}
@@ -291,7 +291,7 @@ func wnd(h, m, w, l uintptr) uintptr {
  var chosen map[string]bool; archive:=""
  if selectorActive(){if poCacheArchive==""{msg("Consulte primero los anexos DTPM.",0x30);return 0};if len(poChoices)==0{populatePOSelector()};chosen=selectedPOChoices();if len(chosen)==0{msg("Seleccione al menos un anexo DTPM.",0x30);return 0};archive=poCacheArchive;closePOList()}
  if automaticReference(){b=""}
-			if mode==3&&!poProducts[0]&&!poProducts[1]{msg("Seleccione al menos un producto.",0x30);return 0}
+			if mode==3&&!poProducts[0]&&!poProducts[1]&&!poProducts[2]{msg("Seleccione al menos un producto.",0x30);return 0}
  var expected []string
  if mode==3{var err error;expected,err=parsePOInventory(text(poRosterEdit));if err!=nil{msg(err.Error(),0x30);return 0}}
  if (mode==1 && !auto8 && a == "") || c == "" {
@@ -318,7 +318,7 @@ func wnd(h, m, w, l uintptr) uintptr {
 			go func() {
 				logger := func(s string) { logs <- s; post.Call(h, 0x8001, 0, 0) }; dest:=c;if mode!=0&&outputMode==1{dest=strings.TrimSuffix(c,filepath.Ext(c))+" - por unidad"}; var e error
                 run:=func(target string)error{if mode==0{if a==""{return processPO1WithReplace(b,target,overwrite,logger)};if strings.TrimSpace(b)==""{return processPO1WithReplace("",target,overwrite,logger,a)};return process(a,b,target,logger,overwrite)};if mode==1&&auto8{return processAuto8Selected(a,b,target,outputMode,overwrite,logger,archive,chosen)};if mode==2&&archive!=""{return processPOInput(poInput{archive:archive},b,target,poCacheDir,outputMode,overwrite,!include8,logger,chosen)};if mode==2&&include8{return processMixed4(a,b,target,outputMode,overwrite,logger)};if mode==3||(mode==2&&strings.TrimSpace(a)==""){return processPO(a,b,target,outputMode,overwrite,logger,mode==2)};return processDepartureOutput(a,target,mode==2,outputMode,overwrite,logger,b)}
-                if mode==3{dest=c;if !wantsZip(){dest=strings.TrimSuffix(c,filepath.Ext(c))+" - PO"};e=integratedPO(a,b,dest,outputMode,overwrite,wantsZip(),poProducts,logger,expected)}else if wantsZip(){dest=c;e=compressedOutput(c,overwrite,func(dir string)error{target:=filepath.Join(dir,"Anexos 8 consolidado.xlsx");if outputMode==1{target=dir};return run(target)},a,b)}else{e=run(dest)}
+                if mode==3{dest=c;if !wantsZip(){dest=strings.TrimSuffix(c,filepath.Ext(c))+" - PO"};e=integratedPOProducts(a,b,dest,outputMode,overwrite,wantsZip(),poProducts,logger,expected)}else if wantsZip(){dest=c;e=compressedOutput(c,overwrite,func(dir string)error{target:=filepath.Join(dir,"Anexos 8 consolidado.xlsx");if outputMode==1{target=dir};return run(target)},a,b)}else{e=run(dest)}
 				e = reportBlockedUserCodes(e, c)
 				s := "Actualización completada: " + dest
 				if errors.Is(e,context.Canceled){s="Proceso cancelado. Se conservó la exportación anterior."}else if e != nil {
@@ -428,6 +428,7 @@ func main() {
  auto8Check=control("BUTTON","Descargar Anexos 8 vigentes desde DTPM (U2 a U5)",3,24,368,760,25,307)
  poChecks[0]=control("BUTTON","Generar horarios RED/TS (Anexo 1)",3,24,368,370,25,305)
  poChecks[1]=control("BUTTON","Generar Anexo 8",3,410,368,380,25,306)
+ poChecks[2]=control("BUTTON","Generar catálogo de sentidos (Anexo 2)",3,24,395,380,25,314)
  poSelectButton=control("BUTTON","Consultar anexos DTPM...",0,24,395,550,25,310)
  poRefreshButton=control("BUTTON","Actualizar listado",0,590,395,220,25,311)
  poList=control("LISTBOX","",0x800000|0x200000|0x8|0x10000|1,20,545,790,190,312)
