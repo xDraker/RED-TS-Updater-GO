@@ -75,7 +75,7 @@ func TestPortableKeyboard(t *testing.T) {
 		return 0
 	})
 	// Move into the form. Mode 3 uses the roster, not hidden field 402.
-	for _, id := range []uintptr{401, 101, 309, 403, 103, 301, 302, 303, 304, 305, 306, 104} {
+	for _, id := range []uintptr{401, 101, 309, 403, 103, 301, 302, 303, 304, 305, 306, 314, 104} {
 		smokeKeyboardKey(t, focus, 9)
 		focus = waitID(id)
 	}
@@ -138,6 +138,9 @@ func TestPortableKeyboard(t *testing.T) {
 		}
 		if seen[105] {
 			t.Fatal("STOP deshabilitado recibió foco")
+		}
+		if seen[314] != (mode == 3) {
+			t.Fatalf("modo %d: foco del catálogo visible incorrectamente", mode)
 		}
 		if mode == 3 && seen[402] {
 			t.Fatal("referencia oculta recibió foco")
