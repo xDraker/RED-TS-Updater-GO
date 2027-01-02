@@ -16,7 +16,7 @@ import (
 )
 
 // appVersion is overridden for tagged Windows builds by the linker.
-var appVersion = "v2.5.0 Dev"
+var appVersion = "v2.5.1 Dev"
 
 var user = syscall.NewLazyDLL("user32.dll")
 var kernel = syscall.NewLazyDLL("kernel32.dll")
